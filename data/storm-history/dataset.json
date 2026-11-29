@@ -1,0 +1,15 @@
+{
+  "name": "Minchu storm history: Raichur, Yadgir, Koppal",
+  "built_at_utc": "2026-11-29T14:40:13+00:00",
+  "period": {
+    "start": "2025-10-05",
+    "end": "2026-11-26"
+  },
+  "points": 20,
+  "hours_per_point": 10032,
+  "thunder_hours": 630,
+  "thunder_days_any_taluk": 84,
+  "widespread_days": 54,
+  "source": "Open-Meteo Historical Forecast API (open-meteo.com), CC BY 4.0",
+  "kind": "model-derived thunderstorm indicators (WMO weather_code 95/96/99 and CAPE), not observed lightning strikes"
+}
