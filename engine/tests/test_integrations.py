@@ -271,7 +271,7 @@ def test_root_serves_a_landing_page_instead_of_not_found(tmp_path):
     with TestClient(create_app()) as client:
         r = client.get("/")
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
-        assert "Minchu" in r.text and "/api/health" in r.text and "MinchuMitra.apk" in r.text
+        assert "Minchu" in r.text and "/api/health" in r.text and "MinchuMitra.apk" in r.text and "minchu-web.onrender.com" in r.text
         assert "__MODE__" not in r.text and "__VILLAGES__" not in r.text  # placeholders were filled in
         assert client.get("/api/health").json()["ok"] is True  # the API itself is unaffected
         assert client.get("/docs").status_code == 200

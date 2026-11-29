@@ -37,7 +37,7 @@ Scan the code with your phone camera, or [**download MinchuMitra.apk**](https://
 | [`firmware/`](firmware/) | **ESP32 village beacon**: siren plus red/amber/green light, HTTP polling or MQTT. |
 | [`docs/`](docs/) | [Demo script](docs/DEMO.md) · [Pitch & judge Q&A](docs/PITCH.md) · [Architecture](docs/ARCHITECTURE.md) · [**Deploy to Render**](docs/DEPLOY.md) |
 
-**Live engine:** https://minchu-engine.onrender.com (free tier: it sleeps when idle, so open `/api/health` a minute before a demo). Deploy notes in [docs/DEPLOY.md](docs/DEPLOY.md).
+**Live website:** https://minchu-web.onrender.com (static, always instant). **Engine (API behind it):** https://minchu-engine.onrender.com (free tier: it sleeps when idle, so open `/api/health` a minute before a demo). Deploy notes in [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Quick start (no keys needed)
 

@@ -48,9 +48,10 @@ footer{margin-top:22px;font-size:12.5px;color:#5f6f84}
 </style></head><body><main>
 <div class="bolt"><svg width="30" height="30" viewBox="0 0 24 24" fill="#1a1400"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
 <h1>Minchu <span>ಮಿಂಚು</span></h1>
-<p>The lightning warning that reaches the field. This address is the Minchu <b>engine</b> (the API that the Android app and the dashboard talk to).</p>
+<p>The lightning warning that reaches the field. This address is the Minchu <b>engine</b>, the backend that the website and the Android app talk to. Most people want the website.</p>
 <span class="ok"><i></i>Running &middot; __MODE__ mode &middot; __VILLAGES__ villages</span>
 <ul>
+<li><a href="https://minchu-web.onrender.com">Open the Minchu website<small>Live storm map, phone simulator, village beacons</small></a></li>
 <li><a href="https://github.com/student-srijit/minchu/releases/latest/download/MinchuMitra.apk">Download the Android app<small>Minchu Mitra (APK, 29 MB, Android 7+)</small></a></li>
 <li><a href="/api/health">Health check<small>/api/health</small></a></li>
 <li><a href="/docs">API reference<small>/docs, interactive</small></a></li>
