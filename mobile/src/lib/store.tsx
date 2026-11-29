@@ -1,10 +1,13 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Haptics from "expo-haptics";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { router } from "expo-router";
 import { AppState } from "react-native";
-import { api, audioUrl, defaultEngineUrl, engineUrl, flushOutbox, hasEngine, setEngineUrl, wsUrl, type CellT, type RespondResult, type VillageDetail } from "./api";
+import { api, audioUrl, defaultEngineUrl, engineUrl, flushOutbox, hasEngine, setAuthToken, setEngineUrl, setUnauthorizedHandler, wsUrl, type CellT, type RespondResult, type VillageDetail } from "./api";
 import { playUrl, stopAudio } from "./audio";
+import { clearPersonalData } from "./offline/cache";
 import { setNet } from "./offline/net";
+import { clearToken, loadToken, saveToken } from "./session";
 import { speak } from "./speech";
 import { notifyNow, registerPush, setupNotifications } from "./notify";
 import { LEVEL_BY_CODE, LEVELS, type Level } from "./theme";
@@ -18,6 +21,8 @@ export interface Settings {
   personName: string;
   villageId: number | null;
   language: string;
+  /** sign-in token; kept in the keystore, never written to the settings file */
+  token: string | null;
 }
 
 export interface LiveState {
@@ -69,6 +74,9 @@ interface Ctx {
   respond: (digit: "1" | "2") => Promise<void>;
   replay: () => void;
   checkonTick: number;
+  /** why the person was signed out (shown on the sign-in screen), or null */
+  notice: string | null;
+  clearNotice: () => void;
 }
 
 const KEY = "minchu.settings.v1";
@@ -106,8 +114,9 @@ const ALERT_TITLE: Record<string, string> = {
 };
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [settings, setSettings] = useState<Settings>({ engineUrl: defaultEngineUrl(), mode: null, personId: null, personName: "", villageId: null, language: "kn" });
+  const [settings, setSettings] = useState<Settings>({ engineUrl: defaultEngineUrl(), mode: null, personId: null, personName: "", villageId: null, language: "kn", token: null });
   const [loaded, setLoaded] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [live, setLive] = useState<LiveState>(EMPTY_LIVE);
   const [villageState, setVillage] = useState<VillageDetail | null>(null);
   // only expose the detail that matches the selected village (avoids a stale village after switching)
@@ -138,9 +147,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const saved = JSON.parse(raw) as Partial<Settings> & { demo?: boolean };
           // 1.0 builds had an offline demo mode; its saved identity does not exist on the server, so start over
           if (saved.demo) throw new Error("legacy demo settings");
-          const s = { ...settingsRef.current, ...saved } as Settings;
+          const token = await loadToken();
+          // 1.0 / 1.1 installs have a person but no token; the server no longer accepts that, so they sign in again
+          if (saved.personId && !token) {
+            setNotice("Minchu now uses a personal sign-in code. Please register again, or sign in with the code your Minchu operator gives you.");
+            throw new Error("saved identity without a sign-in token");
+          }
+          const s = { ...settingsRef.current, ...saved, token } as Settings;
           if (!s.engineUrl) s.engineUrl = defaultEngineUrl();
           setEngineUrl(s.engineUrl);
+          setAuthToken(s.token);
+          settingsRef.current = s;
           setSettings(s);
         }
       } catch {
@@ -156,20 +173,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const next = { ...settingsRef.current, ...patch };
     if (patch.engineUrl !== undefined) setEngineUrl(next.engineUrl);
     settingsRef.current = next;
+    if (patch.token !== undefined) {
+      setAuthToken(next.token); // before anything else runs, so the next request is already signed
+      if (next.token) setNotice(null);
+    }
     setSettings(next);
-    await AsyncStorage.setItem(KEY, JSON.stringify(next));
+    const { token, ...plain } = next;
+    await AsyncStorage.setItem(KEY, JSON.stringify(plain));
+    if (patch.token !== undefined) await (token ? saveToken(token) : clearToken());
   }, []);
 
   const reset = useCallback(async () => {
-    const next: Settings = { engineUrl: settingsRef.current.engineUrl, mode: null, personId: null, personName: "", villageId: null, language: "kn" };
+    const next: Settings = { engineUrl: settingsRef.current.engineUrl, mode: null, personId: null, personName: "", villageId: null, language: "kn", token: null };
     settingsRef.current = next;
+    setAuthToken(null);
     setSettings(next);
     setVillage(null);
     setAlert(null);
     setModalOpen(false);
     stopAudio();
-    await AsyncStorage.setItem(KEY, JSON.stringify(next));
+    const { token: _t, ...plain } = next;
+    void _t;
+    await AsyncStorage.setItem(KEY, JSON.stringify(plain));
+    await clearToken();
+    await clearPersonalData();
   }, []);
+
+  // the server rejected our token (rotated on another phone, or revoked): sign out and say why
+  useEffect(() => {
+    setUnauthorizedHandler((used) => {
+      if (used !== settingsRef.current.token) return; // an old request that finished after signing out
+      setNotice("Your sign-in expired. Please sign in again with your code.");
+      void reset().then(() => router.replace("/onboarding"));
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [reset]);
 
   // ---------- village detail ----------
   const refreshVillage = useCallback(() => {
@@ -186,8 +224,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // ---------- push token (dev builds only) ----------
   useEffect(() => {
-    if (settings.personId) registerPush(settings.personId);
-  }, [settings.personId]);
+    if (settings.personId && settings.token) registerPush(settings.personId);
+  }, [settings.personId, settings.token]);
 
   // ---------- alerts ----------
   const raise = useCallback((a: Omit<IncomingAlert, "id" | "responded" | "reply">) => {
@@ -408,11 +446,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       liveRef.current = EMPTY_LIVE;
       setLive(EMPTY_LIVE);
     };
-  }, [loaded, settings.mode, settings.villageId, settings.personId, settings.engineUrl, settings.language, raise, syncPending]);
+  }, [loaded, settings.mode, settings.villageId, settings.personId, settings.token, settings.engineUrl, settings.language, raise, syncPending]);
 
   const value = useMemo<Ctx>(
-    () => ({ settings, loaded, update, reset, live, village, refreshVillage, alert, lastAlert, dismissAlert, syncPending, respond, replay, checkonTick }),
-    [settings, loaded, update, reset, live, village, refreshVillage, alert, lastAlert, dismissAlert, syncPending, respond, replay, checkonTick],
+    () => ({ settings, loaded, update, reset, live, village, refreshVillage, alert, lastAlert, dismissAlert, syncPending, respond, replay, checkonTick, notice, clearNotice: () => setNotice(null) }),
+    [settings, loaded, update, reset, live, village, refreshVillage, alert, lastAlert, dismissAlert, syncPending, respond, replay, checkonTick, notice],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

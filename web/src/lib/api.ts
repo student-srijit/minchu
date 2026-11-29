@@ -14,6 +14,11 @@ function adminToken(): string | null {
 
 const ADMIN_EVENT = "minchu-admin-change";
 
+/** The operator token saved in this browser (for the WebSocket, which cannot send headers). */
+export function getAdminToken(): string | null {
+  return adminToken();
+}
+
 export function hasAdminToken(): boolean {
   return !!adminToken();
 }

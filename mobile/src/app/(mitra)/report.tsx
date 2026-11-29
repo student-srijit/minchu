@@ -5,7 +5,6 @@ import Icon, { type IconName } from "@/components/Icon";
 import TopBar from "@/components/TopBar";
 import { Btn, Card, Field, Kicker, Row, Screen, T } from "@/components/ui";
 import { api } from "@/lib/api";
-import { useApp } from "@/lib/store";
 import { C, R } from "@/lib/theme";
 
 const KINDS: { key: string; label: string; kn: string; icon: IconName; color: string }[] = [
@@ -17,7 +16,6 @@ const KINDS: { key: string; label: string; kn: string; icon: IconName; color: st
 ];
 
 export default function Report() {
-  const { settings } = useApp();
   const [kind, setKind] = useState("strike");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,7 +37,7 @@ export default function Report() {
       /* location optional */
     }
     try {
-      await api.post("/api/reports", { kind, note: note.trim(), person_id: settings.personId, village_id: settings.villageId, lat, lon });
+      await api.post("/api/reports", { kind, note: note.trim(), lat, lon });
       setMsg({ ok: true, text: `✓ Sent to the taluk command centre${lat ? " with your location" : ""}.` });
       setNote("");
     } catch (e) {

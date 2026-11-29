@@ -80,3 +80,17 @@ export const outboxRemove = (id: string) =>
     await save();
     return list.length;
   });
+
+/** On sign-out: drop the saved actions and the saved answers that belong to the person who was signed in. */
+export const clearPersonalData = () =>
+  exclusive(async () => {
+    mem = [];
+    await save();
+    try {
+      const keys = await AsyncStorage.getAllKeys();
+      const mine = keys.filter((k) => /^minchu\.cache\.v1:\/api\/(people|checkon|reports|auth)/.test(k));
+      if (mine.length) await AsyncStorage.multiRemove(mine);
+    } catch {
+      /* best effort */
+    }
+  });

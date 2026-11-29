@@ -39,14 +39,14 @@ export default function Dashboard() {
   }, [config, scenarioId]);
 
   useEffect(() => {
-    if (!config?.demo_person_id) return;
+    if (!config?.demo_person_id || !admin) return;  // a person's record is operator-only
     import("@/lib/api").then(({ api }) =>
       api
         .get<{ village_id: number }>(`/api/people/${config.demo_person_id}`)
         .then((p) => setDemoVillage(p.village_id))
         .catch(() => {}),
     );
-  }, [config?.demo_person_id]);
+  }, [config?.demo_person_id, admin]);
 
   const highlight = useMemo(() => (demoVillage && scenarioId === "raichur_squall" ? [demoVillage] : []), [demoVillage, scenarioId]);
 

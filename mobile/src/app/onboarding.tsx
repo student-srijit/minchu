@@ -1,18 +1,18 @@
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ActivityIndicator, Image, Pressable, Text, View } from "react-native";
 import Icon from "@/components/Icon";
 import SceneBanner from "@/components/SceneBanner";
 import { Btn, Card, Chip, Field, Kicker, Row, Screen, T } from "@/components/ui";
 import VillageSearch from "@/components/VillageSearch";
-import { api, engineUrl, ensureAppChannel, hasEngine, pingCloud, setEngineUrl, type Person, type VillageHit } from "@/lib/api";
+import { api, engineUrl, ensureAppChannel, hasEngine, pingCloud, setEngineUrl, type Person, type Registered, type VillageHit } from "@/lib/api";
 import { useApp, type Mode } from "@/lib/store";
 import { C, LANGS, R } from "@/lib/theme";
 
 type Step = "mode" | "connect" | "mitra" | "farmer";
 
 export default function Onboarding() {
-  const { update } = useApp();
+  const { update, notice, clearNotice } = useApp();
   const [step, setStep] = useState<Step>("mode");
   const [mode, setMode] = useState<Mode>("mitra");
   const [checking, setChecking] = useState(false);
@@ -67,6 +67,12 @@ export default function Onboarding() {
 
       {step === "mode" && (
         <>
+          {notice ? (
+            <Card style={{ borderColor: C.bolt, gap: 8 }}>
+              <T size={13}>{notice}</T>
+              <Btn size="sm" variant="ghost" title="OK" onPress={clearNotice} />
+            </Card>
+          ) : null}
           <SceneBanner level="watch" caption={false} />
           <Kicker>Who is using this phone?</Kicker>
           {(
@@ -134,65 +140,82 @@ export default function Onboarding() {
   );
 }
 
-function MitraPick({ onBack }: { onBack: () => void }) {
-  const [registering, setRegistering] = useState(false);
-  return registering ? <VolunteerRegister onBack={() => setRegistering(false)} /> : <VolunteerList onBack={onBack} onRegister={() => setRegistering(true)} />;
+/** Keep the same words in every place a sign-in code is explained. */
+const CODE_NOTE = "Keep this code. You need it to sign in on a new phone. Ask your Minchu operator if you lose it.";
+const CODE_NOTE_KN = "ಈ ಕೋಡ್ ಇಟ್ಟುಕೊಳ್ಳಿ. ಹೊಸ ಫೋನ್‌ನಲ್ಲಿ ಸೈನ್ ಇನ್ ಆಗಲು ಬೇಕು.";
+
+type Issued = { code: string; next: "/home" | "/farmer" };
+
+/** Shown once, right after registering: the server will never show this code again. */
+function CodeReveal({ issued }: { issued: Issued }) {
+  return (
+    <Card style={{ gap: 12 }}>
+      <Kicker>Your sign-in code · ನಿಮ್ಮ ಕೋಡ್</Kicker>
+      <View style={{ backgroundColor: C.panel2, borderRadius: R.md, padding: 14 }}>
+        <Text selectable style={{ color: C.bolt, fontSize: 16, fontWeight: "800", letterSpacing: 0.5 }}>
+          {issued.code}
+        </Text>
+      </View>
+      <T size={13}>{CODE_NOTE}</T>
+      <T kn size={13} color={C.muted}>
+        {CODE_NOTE_KN}
+      </T>
+      <T size={12} color={C.faint}>
+        Press and hold the code to copy it. You can also see it later in Settings.
+      </T>
+      <Btn variant="primary" size="lg" title="I have saved it · ಮುಂದುವರಿಸಿ" onPress={() => router.replace(issued.next)} />
+    </Card>
+  );
 }
 
-function VolunteerList({ onBack, onRegister }: { onBack: () => void; onRegister: () => void }) {
+/** Sign in on this phone with a code from a registration (or one the operator issued). */
+function CodeSignIn({ onBack }: { onBack: () => void }) {
   const { update } = useApp();
-  const [q, setQ] = useState("");
-  const [people, setPeople] = useState<Person[]>([]);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [saving, setSaving] = useState<number | null>(null);
 
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const params = new URLSearchParams({ role: "volunteer", limit: "30" });
-      if (q.trim()) params.set("q", q.trim());
-      else params.set("real", "true");
-      api
-        .get<{ items: Person[] }>(`/api/people?${params}`)
-        .then((r) => (setPeople(r.items), setErr("")))
-        .catch((e: Error) => setErr(e.message));
-    }, 250);
-    return () => clearTimeout(t);
-  }, [q]);
-
-  async function choose(p: Person) {
-    setSaving(p.id);
+  async function signIn() {
+    const token = code.trim();
+    if (!token) return setErr("Enter your sign-in code");
+    setBusy(true);
+    setErr("");
     try {
+      const p = await api.post<Person>("/api/auth/login", { token });
+      const mitra = p.role === "volunteer" || p.role === "officer";
+      await update({ mode: mitra ? "mitra" : "farmer", personId: p.id, personName: p.name, villageId: p.village_id, language: p.language || "kn", token });
       await ensureAppChannel(p);
-      await update({ mode: "mitra", personId: p.id, personName: p.name, villageId: p.village_id, language: p.language || "kn" });
-      router.replace("/home");
+      router.replace(mitra ? "/home" : "/farmer");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not sign in");
     } finally {
-      setSaving(null);
+      setBusy(false);
     }
   }
 
   return (
     <Card style={{ gap: 12 }}>
-      <Kicker>Already a volunteer? Pick yourself · ನಿಮ್ಮ ಹೆಸರು</Kicker>
-      <Field value={q} onChangeText={setQ} placeholder="Search volunteers by name" autoCorrect={false} />
+      <Kicker>Sign in with your code · ಕೋಡ್ ನಮೂದಿಸಿ</Kicker>
+      <Field value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} placeholder="e.g. 123.AbCd…" />
+      <T size={12} color={C.faint}>
+        The code you were shown when you registered. Lost it? Ask your Minchu operator for a new one.
+      </T>
       {err ? <T color="#ff8a8b" size={12}>{err}</T> : null}
-      {people.map((p) => (
-        <Pressable key={p.id} onPress={() => choose(p)} style={({ pressed }) => ({ flexDirection: "row", gap: 12, alignItems: "center", padding: 12, borderRadius: R.md, backgroundColor: pressed ? C.panel3 : C.panel2 })}>
-          <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: C.panel3, alignItems: "center", justifyContent: "center" }}>
-            <Text style={{ color: C.bolt, fontWeight: "800" }}>{p.name.slice(0, 1)}</Text>
-          </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <T weight="700">
-              {p.name} {p.name_kn ? <Text style={{ color: C.muted, fontWeight: "400" }}>· {p.name_kn}</Text> : null}
-            </T>
-            <T size={12} color={C.faint}>
-              {p.village} · {p.taluk} {p.notes ? `· ${p.notes}` : ""}
-            </T>
-          </View>
-          {saving === p.id ? <T color={C.bolt}>…</T> : <Icon name="chevron" size={16} color={C.faint} />}
-        </Pressable>
-      ))}
-      {!people.length && !err ? <T color={C.faint} size={12}>{q.trim() ? "No volunteer with that name." : "No volunteers are registered yet."}</T> : null}
-      <Btn variant="primary" title="New volunteer? Register · ನೋಂದಣಿ" onPress={onRegister} />
+      <Btn variant="primary" size="lg" title="Sign in · ಸೈನ್ ಇನ್" loading={busy} onPress={signIn} />
+      <Btn variant="ghost" title="Back" onPress={onBack} />
+    </Card>
+  );
+}
+
+function MitraPick({ onBack }: { onBack: () => void }) {
+  const [view, setView] = useState<"choose" | "code" | "register">("choose");
+  if (view === "code") return <CodeSignIn onBack={() => setView("choose")} />;
+  if (view === "register") return <VolunteerRegister onBack={() => setView("choose")} />;
+  return (
+    <Card style={{ gap: 12 }}>
+      <Kicker>Minchu Mitra · ಮಿಂಚು ಮಿತ್ರ</Kicker>
+      <Btn variant="primary" size="lg" title="New volunteer? Register · ನೋಂದಣಿ" onPress={() => setView("register")} />
+      <Btn variant="ghost" title="I already have a sign-in code" onPress={() => setView("code")} />
       <Btn variant="ghost" title="Back" onPress={onBack} />
     </Card>
   );
@@ -207,6 +230,7 @@ function VolunteerRegister({ onBack }: { onBack: () => void }) {
   const [lang, setLang] = useState("kn");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [issued, setIssued] = useState<Issued | null>(null);
 
   async function register() {
     if (!village || !name.trim()) return setErr("Enter your name and pick your village");
@@ -215,7 +239,7 @@ function VolunteerRegister({ onBack }: { onBack: () => void }) {
     setBusy(true);
     setErr("");
     try {
-      const p = await api.post<Person>("/api/people", {
+      const p = await api.post<Registered>("/api/people", {
         name: name.trim(),
         name_kn: nameKn.trim(),
         phone: phone.trim(),
@@ -226,8 +250,8 @@ function VolunteerRegister({ onBack }: { onBack: () => void }) {
         keypad_phone: false,
         notes: "Self-registered volunteer in the Minchu app",
       });
-      await update({ mode: "mitra", personId: p.id, personName: p.name, villageId: village.id, language: lang });
-      router.replace("/home");
+      await update({ mode: "mitra", personId: p.id, personName: p.name, villageId: village.id, language: lang, token: p.token });
+      setIssued({ code: p.token, next: "/home" });
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Failed");
     } finally {
@@ -235,6 +259,7 @@ function VolunteerRegister({ onBack }: { onBack: () => void }) {
     }
   }
 
+  if (issued) return <CodeReveal issued={issued} />;
   return (
     <Card style={{ gap: 12 }}>
       <Kicker>New volunteer · ಹೊಸ ಮಿತ್ರ</Kicker>
@@ -256,20 +281,22 @@ function VolunteerRegister({ onBack }: { onBack: () => void }) {
 
 function FarmerPick({ onBack }: { onBack: () => void }) {
   const { update } = useApp();
+  const [haveCode, setHaveCode] = useState(false);
   const [village, setVillage] = useState<VillageHit | null>(null);
   const [name, setName] = useState("");
   const [lang, setLang] = useState("kn");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [issued, setIssued] = useState<Issued | null>(null);
 
   async function register() {
     if (!village || !name.trim()) return setErr("Enter your name and pick your village");
     setBusy(true);
     setErr("");
     try {
-      const p = await api.post<Person>("/api/people", { name: name.trim(), village_id: village.id, language: lang, role: "farmer", channels: ["app"], keypad_phone: false, notes: "Self-registered in the Minchu app" });
-      await update({ mode: "farmer", personId: p.id, personName: p.name, villageId: village.id, language: lang });
-      router.replace("/farmer");
+      const p = await api.post<Registered>("/api/people", { name: name.trim(), village_id: village.id, language: lang, role: "farmer", channels: ["app"], keypad_phone: false, notes: "Self-registered in the Minchu app" });
+      await update({ mode: "farmer", personId: p.id, personName: p.name, villageId: village.id, language: lang, token: p.token });
+      setIssued({ code: p.token, next: "/farmer" });
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Failed");
     } finally {
@@ -277,6 +304,8 @@ function FarmerPick({ onBack }: { onBack: () => void }) {
     }
   }
 
+  if (issued) return <CodeReveal issued={issued} />;
+  if (haveCode) return <CodeSignIn onBack={() => setHaveCode(false)} />;
   return (
     <Card style={{ gap: 12 }}>
       <Kicker>Your village · ನಿಮ್ಮ ಊರು</Kicker>
@@ -293,6 +322,7 @@ function FarmerPick({ onBack }: { onBack: () => void }) {
           <Btn variant="primary" size="lg" title="Register · ನೋಂದಣಿ" loading={busy} onPress={register} />
         </>
       ) : null}
+      <Btn variant="ghost" title="I already have a sign-in code" onPress={() => setHaveCode(true)} />
       <Btn variant="ghost" title="Back" onPress={onBack} />
     </Card>
   );

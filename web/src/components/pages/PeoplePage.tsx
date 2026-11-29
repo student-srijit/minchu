@@ -1,18 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, Loader2, Search, UserPlus } from "lucide-react";
-import { api } from "@/lib/api";
+import { Check, KeyRound, Loader2, Search, UserPlus } from "lucide-react";
+import { api, ApiError } from "@/lib/api";
 import { CHANNEL_LABEL, cx, LANG_LABEL } from "@/lib/format";
 import type { Person } from "@/lib/types";
-import { useConfig } from "@/lib/config";
+import { useConfig, useIsAdmin } from "@/lib/config";
 import { Button, Empty, Panel, Pill } from "@/components/ui";
 import VillagePicker from "@/components/VillagePicker";
+import Locked from "@/components/Locked";
+import CodeReveal from "@/components/CodeReveal";
 
 const ROLES = ["farmer", "labourer", "shepherd", "volunteer", "officer"];
 
+type Issued = { name: string; token: string };
+
 export default function PeoplePage() {
   const config = useConfig();
+  const admin = useIsAdmin();
   const [items, setItems] = useState<Person[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [total, setTotal] = useState(0);
@@ -21,8 +26,11 @@ export default function PeoplePage() {
   const [form, setForm] = useState({ name: "", name_kn: "", phone: "", village_id: null as number | null, language: "kn", role: "farmer", channels: ["voice", "sms"], keypad_phone: true, notes: "" });
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [rejected, setRejected] = useState(false); // the operator token was sent and refused
+  const [issued, setIssued] = useState<Issued | null>(null);
 
   const load = useCallback(() => {
+    if (!admin) return;
     const params = new URLSearchParams({ limit: "100" });
     if (realOnly) params.set("real", "true");
     if (q) params.set("q", q);
@@ -30,8 +38,11 @@ export default function PeoplePage() {
       setItems(r.items);
       setTotal(r.total);
       setLoaded(true);
-    }).catch(() => {});
-  }, [realOnly, q]);
+      setRejected(false);
+    }).catch((e) => {
+      if (e instanceof ApiError && e.status === 401) setRejected(true);
+    });
+  }, [realOnly, q, admin]);
 
   useEffect(() => {
     const t = setTimeout(load, 200);
@@ -44,8 +55,9 @@ export default function PeoplePage() {
     setSaving(true);
     setMsg(null);
     try {
-      const p = await api.post<Person>("/api/people", form);
+      const p = await api.post<Person & { token?: string }>("/api/people", form);
       setMsg({ ok: true, text: `Registered ${p.name}. They will get alerts for their village.` });
+      setIssued(p.token ? { name: p.name, token: p.token } : null);
       setForm((f) => ({ ...f, name: "", name_kn: "", phone: "", notes: "" }));
       load();
     } catch (err) {
@@ -55,7 +67,27 @@ export default function PeoplePage() {
     }
   }
 
+  async function newCode(p: Person) {
+    if (!window.confirm(`Issue a new sign-in code for ${p.name}? Their current code (and any phone signed in with it) stops working.`)) return;
+    try {
+      const r = await api.post<{ token: string }>(`/api/people/${p.id}/token`);
+      setIssued({ name: p.name, token: r.token });
+      setMsg(null);
+    } catch (err) {
+      setMsg({ ok: false, text: err instanceof Error ? err.message : "Failed" });
+    }
+  }
+
   const toggleChannel = (c: string) => setForm((f) => ({ ...f, channels: f.channels.includes(c) ? f.channels.filter((x) => x !== c) : [...f.channels, c] }));
+
+  if (!config && !admin) return <div className="h-64 animate-pulse rounded-2xl bg-panel" />;
+  if (!admin || rejected) {
+    return (
+      <Locked title="Registered people are private" rejected={rejected}>
+        Names, villages and numbers of the people who registered are only shown to the operator. To get alerts yourself, register on the Join page.
+      </Locked>
+    );
+  }
 
   return (
     <div className="grid gap-6 xl:grid-cols-[400px_minmax(0,1fr)]">
@@ -119,6 +151,11 @@ export default function PeoplePage() {
           </Button>
           {msg && <p className={cx("text-xs", msg.ok ? "text-[#5fdc72]" : "text-[#ff8a8b]")}>{msg.text}</p>}
         </form>
+        {issued && (
+          <div className="mt-3">
+            <CodeReveal name={issued.name} token={issued.token} onDone={() => setIssued(null)} />
+          </div>
+        )}
       </Panel>
 
       <div className="min-w-0">
@@ -159,6 +196,9 @@ export default function PeoplePage() {
                     <div className="text-xs text-faint">
                       <span className="font-kn">{p.name_kn}</span> {p.role} · {LANG_LABEL[p.language] ?? p.language}
                     </div>
+                    <button onClick={() => newCode(p)} title="Replace this person's sign-in code" className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-bolt hover:underline">
+                      <KeyRound className="size-3" /> New sign-in code
+                    </button>
                   </td>
                   <td className="px-3 py-2 text-muted">
                     {p.village} <span className="text-faint">· {p.taluk}</span>

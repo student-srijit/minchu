@@ -69,6 +69,7 @@ export default function JoinPage() {
           <div className="flex items-center gap-1.5 text-[11px] text-faint">
             <MessageCircle className="size-3" /> WhatsApp works through the Twilio sandbox when configured
           </div>
+          <p className="text-center text-xs text-faint">Each person gets a personal sign-in code when they register; it is what lets the app act as that person. The list of registered people is private to the operator.</p>
         </div>
       </Panel>
 

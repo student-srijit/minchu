@@ -45,14 +45,14 @@ npx expo start       # scan the QR code with Expo Go
 
 | Route | What it does |
 |---|---|
-| `onboarding` | Choose **Mitra (volunteer)** or **Farmer**. The app connects by itself (with Retry and an advanced server address if it cannot). Volunteers pick themselves from the registered volunteers or **register as a new volunteer**; farmers **register** with their village (name, language). There is no list of other people to claim an identity from. |
+| `onboarding` | Choose **Mitra (volunteer)** or **Farmer**. The app connects by itself (with Retry and an advanced server address if it cannot). Volunteers **register as a new volunteer** or **sign in with their code**; farmers **register** with their village (name, language). There is no list of other people to claim an identity from. |
 | `guide` | The offline lightning safety guide (Kannada + English) with tap-to-call 108 / 112. |
 | `(mitra)/home` | Live village status card (watch / warning / danger / all-clear, each with icon, English and Kannada label), ETA countdown, an SVG **storm radar** (80 km rings, storm cells by bearing and distance, heading arrows), the nearest shelter, and a village event feed. |
-| `(mitra)/checkon` | `GET /api/checkon?volunteer_id=…`: people who haven't pressed 1. Help requests come first, then the unreachable (3 missed calls). Buttons: call (when a real number exists), **Safe**, **Needs help** (`POST /api/checkon/mark`). Polls every 10 s and refreshes on `checkon`/`help` socket events. |
+| `(mitra)/checkon` | `GET /api/checkon` (the server uses the volunteer's token to pick their village): people who haven't pressed 1. Help requests come first, then the unreachable (3 missed calls). Buttons: call (when a real number exists), **Safe**, **Needs help** (`POST /api/checkon/mark`). Polls every 10 s and refreshes on `checkon`/`help` socket events. |
 | `(mitra)/register` | Register a villager (`POST /api/people`): name (+ Kannada), keypad phone number, village (defaults to yours, searchable), call language, role, channels. |
 | `(mitra)/report` | Field report (`POST /api/reports`): strike / injury / damage / shelter full / other, plus a note and GPS if permitted. |
 | `farmer` | Voice-first single screen: huge status, the alert text with a **Listen** button (Kannada voice from the engine, or the phone's own voice when offline), giant **ನಾನು ಸುರಕ್ಷಿತ / I'm safe** and **ಸಹಾಯ ಬೇಕು / Need help** buttons (`POST /api/deliveries/<id>/respond`), where to go, and lightning safety rules in Kannada. |
-| `settings` | Connection status (live / offline), saved actions waiting to send, check connection, advanced server address, a test notification, switch mode, about. |
+| `settings` | Connection status (live / offline), saved actions waiting to send, check connection, advanced server address, a test notification, your sign-in code (show it, or get a new one), sign out, about. |
 
 **Alert takeover.** When the engine sends an alert, the app shows a full-screen modal in the level colour, autoplays the voice note and offers 1/2 buttons. It also fires a local notification on the high-importance `lightning-alerts` Android channel, with vibration. Two message types trigger it:
 - `app_alert`, on topic `app:<personId>`;
@@ -73,3 +73,12 @@ npx tsc --noEmit                     # typecheck
 npx expo lint                        # eslint (eslint-config-expo)
 npx expo export --platform android   # production JS bundle (sanity check)
 ```
+
+## Sign-in (per-person tokens)
+
+Registering (`POST /api/people`) returns a personal **sign-in code** (`<id>.<secret>`) exactly once. The server keeps only a hash. The app stores the code in the platform keystore (`expo-secure-store`: Android Keystore, iOS Keychain; plain AsyncStorage only on the web build, which has no keystore) and sends it as `Authorization: Bearer <code>` on every request, including actions saved while offline, and as `&token=` on the WebSocket so the person's own `app:<id>` alerts are delivered.
+
+- The code is shown once after registering, and later under **Settings → Sign-in code**.
+- **Sign in with a code** on a new phone (`POST /api/auth/login`). Lost it? The operator issues a new one (`POST /api/people/{id}/token`), or the person rotates it from Settings (`POST /api/auth/rotate`), which kills the old code at once.
+- A `401` from the server (code rotated or revoked) signs the person out with a message. Installs of 1.0/1.1 have no code, so they start over once.
+- Signing out also forgets the saved actions and saved answers that belonged to that person.

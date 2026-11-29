@@ -1,14 +1,14 @@
 import Constants from "expo-constants";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Linking } from "react-native";
+import { Alert, Linking, Text, View } from "react-native";
 import Icon from "@/components/Icon";
 import { Btn, Card, Chip, Dot, Field, Kicker, Row, Screen, T } from "@/components/ui";
-import { engineUrl, flushOutbox, hasEngine, pingCloud, setEngineUrl } from "@/lib/api";
+import { api, engineUrl, flushOutbox, hasEngine, pingCloud, setEngineUrl } from "@/lib/api";
 import { useNet } from "@/lib/offline/net";
 import { notifyNow } from "@/lib/notify";
 import { useApp } from "@/lib/store";
-import { C } from "@/lib/theme";
+import { C, R } from "@/lib/theme";
 
 export default function Settings() {
   const { settings, update, reset, village } = useApp();
@@ -17,6 +17,8 @@ export default function Settings() {
   const [url, setUrl] = useState(settings.engineUrl);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showCode, setShowCode] = useState(false);
+  const [codeMsg, setCodeMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const state = net.cloud === "online" ? { color: C.good, text: "Connected to the Minchu cloud" } : net.cloud === "offline" ? { color: C.danger, text: "Offline · showing saved data" } : { color: C.faint, text: "Checking…" };
 
@@ -43,6 +45,31 @@ export default function Settings() {
       setStatus({ ok: false, text: "Cannot connect to that address." });
     }
     setBusy(false);
+  }
+
+  /** Replace the sign-in code. The old one stops working everywhere at once (a lost or shared phone). */
+  function newCode() {
+    Alert.alert("Get a new sign-in code?", "The old code stops working at once, on every phone. This phone gets the new one automatically.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Get new code",
+        style: "destructive",
+        onPress: async () => {
+          setBusy(true);
+          setCodeMsg(null);
+          try {
+            const r = await api.post<{ token: string }>("/api/auth/rotate", {});
+            await update({ token: r.token });
+            setShowCode(true);
+            setCodeMsg({ ok: true, text: "New code saved on this phone. Write it down: the old one no longer works." });
+          } catch (e) {
+            setCodeMsg({ ok: false, text: e instanceof Error ? e.message : "Could not get a new code. Check your internet." });
+          } finally {
+            setBusy(false);
+          }
+        },
+      },
+    ]);
   }
 
   return (
@@ -103,7 +130,7 @@ export default function Settings() {
         <Btn variant="ghost" title="Test alert notification" icon={<Icon name="zap" size={16} color={C.bolt} />} onPress={() => notifyNow("⚡ Test · ಪರೀಕ್ಷೆ", "Minchu notifications are working on this phone.")} />
         <Btn
           variant="danger"
-          title="Switch mode / sign out"
+          title="Sign out · switch mode"
           onPress={async () => {
             await reset();
             router.replace("/onboarding");
@@ -111,13 +138,36 @@ export default function Settings() {
         />
       </Card>
 
+      {settings.token ? (
+        <Card style={{ gap: 10 }}>
+          <Kicker>Sign-in code · ಕೋಡ್</Kicker>
+          <T size={13} color={C.muted}>
+            This code is what proves the phone is you. Keep it private. You need it to sign in on a new phone; if you lose it, ask your Minchu operator.
+          </T>
+          {showCode ? (
+            <View style={{ backgroundColor: C.panel2, borderRadius: R.md, padding: 12 }}>
+              <Text selectable style={{ color: C.bolt, fontSize: 15, fontWeight: "800" }}>
+                {settings.token}
+              </Text>
+            </View>
+          ) : null}
+          {codeMsg ? (
+            <T size={12.5} color={codeMsg.ok ? "#7ff08f" : "#ff8a8b"}>
+              {codeMsg.text}
+            </T>
+          ) : null}
+          <Btn variant="ghost" title={showCode ? "Hide my code" : "Show my code"} onPress={() => setShowCode((v) => !v)} />
+          <Btn variant="ghost" title="Get a new code" loading={busy} onPress={newCode} />
+        </Card>
+      ) : null}
+
       <Card style={{ gap: 8 }}>
         <Kicker>About</Kicker>
         <T size={13} color={C.muted}>
           Minchu (ಮಿಂಚು, “lightning”) is a last-mile lightning early-warning system for rural Karnataka: storm nowcasting, Kannada voice calls to any phone, press-1-if-safe confirmations, volunteer check-ons and village beacons.
         </T>
         <T size={12} color={C.faint}>
-          Version {Constants.expoConfig?.version ?? "1.1.0"} · Village data © OpenStreetMap contributors
+          Version {Constants.expoConfig?.version ?? "1.2.0"} · Village data © OpenStreetMap contributors
         </T>
         {hasEngine() && settings.engineUrl.includes(":8000") ? (
           <Btn variant="ghost" size="sm" title="Open web command centre" onPress={() => Linking.openURL(settings.engineUrl.replace(":8000", ":3000") + "/dashboard")} />

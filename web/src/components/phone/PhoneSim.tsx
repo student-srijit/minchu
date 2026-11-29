@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Phone, PhoneOff, Send, Volume2, Zap, Loader2, Smartphone } from "lucide-react";
-import { api, audioSrc, WS_URL } from "@/lib/api";
+import { api, audioSrc, getAdminToken, WS_URL } from "@/lib/api";
 import { cx, LANG_LABEL, LEVELS, STATUS_META } from "@/lib/format";
 import type { DeliveryT, Level, Person } from "@/lib/types";
 import { Button, Pill } from "@/components/ui";
@@ -119,7 +119,9 @@ export default function PhoneSim() {
     let stop = false;
     let retry: number | undefined;
     const open = () => {
-      ws = new WebSocket(`${WS_URL}?topics=phone:${personId}`);
+      // person topics need a credential; this page is operator-only, so it presents the operator token
+      const admin = getAdminToken();
+      ws = new WebSocket(`${WS_URL}?topics=phone:${personId}${admin ? `&admin=${encodeURIComponent(admin)}` : ""}`);
       ws.onopen = () => setConnected(true);
       ws.onclose = () => {
         setConnected(false);

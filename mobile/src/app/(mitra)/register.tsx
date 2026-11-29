@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Switch, View } from "react-native";
+import { Switch, Text, View } from "react-native";
 import TopBar from "@/components/TopBar";
 import { Btn, Card, Chip, Field, Kicker, Row, Screen, T } from "@/components/ui";
 import VillageSearch from "@/components/VillageSearch";
-import { api, type Person, type VillageHit } from "@/lib/api";
+import { api, type Registered, type VillageHit } from "@/lib/api";
 import { useApp } from "@/lib/store";
 import { C, LANGS } from "@/lib/theme";
 
@@ -36,6 +36,8 @@ export default function Register() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [count, setCount] = useState(0);
+  // the new person's sign-in code, shown once (the server keeps only a hash). Not stored on this volunteer's phone.
+  const [code, setCode] = useState<{ name: string; token: string } | null>(null);
 
   const toggle = (c: string) => setChannels((cs) => (cs.includes(c) ? cs.filter((x) => x !== c) : [...cs, c]));
 
@@ -44,10 +46,12 @@ export default function Register() {
     if (channels.some((c) => c !== "app") && phone.replace(/\D/g, "").length < 10) return setMsg({ ok: false, text: "Enter a 10-digit mobile number for calls/SMS" });
     setBusy(true);
     setMsg(null);
+    setCode(null);
     try {
-      const p = await api.post<Person>("/api/people", { name: name.trim(), name_kn: nameKn.trim(), phone, village_id: village.id, language: lang, role, channels, keypad_phone: keypad, notes: "Registered by Minchu Mitra" });
+      const p = await api.post<Registered>("/api/people", { name: name.trim(), name_kn: nameKn.trim(), phone, village_id: village.id, language: lang, role, channels, keypad_phone: keypad, notes: "Registered by Minchu Mitra" });
       setMsg({ ok: true, text: `✓ ${p.name} registered. They will be called in ${LANGS.find((l) => l.key === lang)?.label} when lightning approaches ${village.name}.` });
       setCount((c) => c + 1);
+      if (channels.includes("app")) setCode({ name: p.name, token: p.token });
       setName("");
       setNameKn("");
       setPhone("");
@@ -103,6 +107,19 @@ export default function Register() {
         <T size={13} color={msg.ok ? "#7ff08f" : "#ff8a8b"}>
           {msg.text}
         </T>
+      ) : null}
+      {code ? (
+        <Card style={{ gap: 8 }}>
+          <Kicker>Sign-in code for {code.name}</Kicker>
+          <T size={13} color={C.muted}>
+            Only needed if {code.name} will use the Minchu app. Give it to them now: it is shown once and is not saved on this phone.
+          </T>
+          <View style={{ backgroundColor: C.panel2, borderRadius: 12, padding: 12 }}>
+            <Text selectable style={{ color: C.bolt, fontSize: 15, fontWeight: "800" }}>
+              {code.token}
+            </Text>
+          </View>
+        </Card>
       ) : null}
       <Btn variant="primary" size="lg" title="Register · ನೋಂದಣಿ ಮಾಡಿ" loading={busy} onPress={save} />
     </Screen>

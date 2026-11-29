@@ -11,8 +11,9 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 
-from . import ai, messages, tts
+from . import ai, auth, messages, tts
 from .channels import twilio
+from .auth import Caller
 from .config import settings
 from .core import FINAL, STATUS_RANK, Core
 from .db import Alert, Beacon, Delivery, EventLog, FieldReport, Person, Storm, Village, session_scope
@@ -216,7 +217,10 @@ def people(
     real: bool = False,
     limit: int = Query(100, le=1000),
     offset: int = 0,
+    c: Caller = Depends(auth.caller),
 ) -> dict:
+    """Who is registered. Operator only: these are real people's names and villages."""
+    auth.require_operator(c)
     with session_scope() as s:
         stmt = select(Person)
         if village_id:
@@ -242,7 +246,8 @@ def people(
 
 
 @router.get("/api/people/{pid}")
-def person(pid: int) -> dict:
+def person(pid: int, c: Caller = Depends(auth.caller)) -> dict:
+    auth.require_person(c, pid)
     with session_scope() as s:
         p = s.get(Person, pid)
         if not p:
@@ -254,8 +259,35 @@ def person(pid: int) -> dict:
     return {**d, "village": v, "deliveries": recent, "village_state": None if not st else {"level": st.current, "eta_min": st.eta, "alert_id": st.alert_id}}
 
 
+_register_log: dict[str, list[float]] = {}
+REGISTER_LIMIT = 30  # registrations per hour from one address (the operator is exempt)
+
+
+def _rate_limited(request: Request) -> bool:
+    import time
+
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "?")).split(",")[0].strip()
+    now = time.monotonic()
+    hits = [t for t in _register_log.get(ip, []) if now - t < 3600]
+    if len(hits) >= REGISTER_LIMIT:
+        _register_log[ip] = hits
+        return True
+    hits.append(now)
+    _register_log[ip] = hits
+    if len(_register_log) > 5000:  # keep memory bounded
+        for k in [k for k, v in _register_log.items() if not v or now - v[-1] > 3600]:
+            _register_log.pop(k, None)
+    return False
+
+
 @router.post("/api/people")
-async def create_person(body: PersonIn) -> dict:
+async def create_person(body: PersonIn, request: Request, c: Caller = Depends(auth.caller)) -> dict:
+    """Register a person. The reply carries their sign-in `token` ONCE; only a hash is kept."""
+    if not c.operator:
+        if body.role == "officer":
+            raise HTTPException(403, "officer accounts are created by the operator")
+        if _rate_limited(request):
+            raise HTTPException(429, "too many registrations from this address; try again later")
     if body.village_id not in core.villages:
         raise HTTPException(400, "unknown village")
     chans = [c for c in body.channels if c in ALLOWED_CHANNELS] or ["voice"]
@@ -274,19 +306,24 @@ async def create_person(body: PersonIn) -> dict:
         )
         s.add(p)
         s.flush()
+        token = auth.issue(p)
         d = p.to_dict()
+    d["token"] = token
     v = core.villages[body.village_id]
     await core.emit("register", f"📝 Registered {d['name']} ({d['role']}) · {v['name']}, {v['taluk']}", "info", body.village_id)
     return d
 
 
 @router.patch("/api/people/{pid}")
-def patch_person(pid: int, body: PersonPatch) -> dict:
+def patch_person(pid: int, body: PersonPatch, c: Caller = Depends(auth.caller)) -> dict:
+    auth.require_person(c, pid)
     with session_scope() as s:
         p = s.get(Person, pid)
         if not p:
             raise HTTPException(404, "person not found")
         data = body.model_dump(exclude_none=True)
+        if "role" in data and not c.operator and data["role"] not in {"farmer", "labourer", "shepherd", "volunteer"}:
+            raise HTTPException(403, "only the operator can make someone an officer")
         if "channels" in data:
             data["channels"] = ",".join(c for c in data["channels"] if c in ALLOWED_CHANNELS) or "voice"
         if "phone" in data:
@@ -319,7 +356,8 @@ class PushIn(BaseModel):
 
 
 @router.post("/api/push/register")
-def push_register(body: PushIn) -> dict:
+def push_register(body: PushIn, c: Caller = Depends(auth.caller)) -> dict:
+    auth.require_person(c, body.person_id)
     with session_scope() as s:
         p = s.get(Person, body.person_id)
         if not p:
@@ -329,6 +367,51 @@ def push_register(body: PushIn) -> dict:
             p.channels = ",".join(p.channel_list + ["app"])
         p.is_synthetic = False
     return {"ok": True}
+
+
+class LoginIn(BaseModel):
+    token: str
+
+
+@router.post("/api/auth/login")
+def login(body: LoginIn) -> dict:
+    """Check a sign-in token (for example one typed in on a new phone). Returns who it belongs to."""
+    p = auth.verify(body.token)
+    if not p:
+        raise HTTPException(401, "that sign-in code is not valid")
+    d = p.to_dict()
+    v = core.villages.get(p.village_id, {})
+    d["village"], d["village_kn"], d["taluk"] = v.get("name"), v.get("name_kn"), v.get("taluk")
+    return d
+
+
+@router.get("/api/auth/me")
+def whoami(c: Caller = Depends(auth.caller)) -> dict:
+    if c.person is None:
+        raise HTTPException(401, "sign-in required")
+    return c.person.to_dict()
+
+
+@router.post("/api/auth/rotate")
+def rotate(c: Caller = Depends(auth.caller)) -> dict:
+    """Replace the caller's token (e.g. a lost phone). The old token stops working at once."""
+    if c.person is None:
+        raise HTTPException(401, "sign-in required")
+    with session_scope() as s:
+        p = s.get(Person, c.person.id)
+        token = auth.issue(p)
+    return {"token": token}
+
+
+@router.post("/api/people/{pid}/token", dependencies=[Depends(require_admin)])
+def issue_token(pid: int) -> dict:
+    """Operator: give a person a fresh sign-in token (people registered before sign-in existed, or lost phones)."""
+    with session_scope() as s:
+        p = s.get(Person, pid)
+        if not p:
+            raise HTTPException(404, "person not found")
+        token = auth.issue(p)
+    return {"person_id": pid, "token": token}
 
 
 # ----------------------------------------------------------------- simulation / control
@@ -411,7 +494,8 @@ def alerts(active: bool = False, storm_id: int | None = None, limit: int = Query
 
 
 @router.get("/api/alerts/{aid}")
-def alert_detail(aid: int) -> dict:
+def alert_detail(aid: int, c: Caller = Depends(auth.caller)) -> dict:
+    auth.require_operator(c)  # lists who was contacted
     with session_scope() as s:
         a = s.get(Alert, aid)
         if not a:
@@ -450,8 +534,23 @@ class RespondIn(BaseModel):
     via: str = "app"
 
 
+def _own_delivery(did: int, c: Caller) -> None:
+    """The delivery must be the caller's own (or the operator's to act on)."""
+    if c.operator:
+        return
+    if c.person is None:
+        raise HTTPException(401, "sign-in required")
+    with session_scope() as s:
+        d = s.get(Delivery, did)
+        if not d:
+            raise HTTPException(404, "delivery not found")
+        if d.person_id != c.person.id:
+            raise HTTPException(403, "this is not your message")
+
+
 @router.post("/api/deliveries/{did}/respond")
-async def respond(did: int, body: RespondIn) -> dict:
+async def respond(did: int, body: RespondIn, c: Caller = Depends(auth.caller)) -> dict:
+    _own_delivery(did, c)
     reply = await core.respond(did, body.digit, via=body.via)
     audio = None
     if reply:
@@ -463,22 +562,25 @@ async def respond(did: int, body: RespondIn) -> dict:
 
 
 @router.post("/api/deliveries/{did}/answer")
-async def answer(did: int) -> dict:
+async def answer(did: int, c: Caller = Depends(auth.caller)) -> dict:
     """Phone simulator picked up the call (stops the no-answer timer)."""
+    _own_delivery(did, c)
     core.virtual_deadlines.pop(did, None)
     core.update_delivery(did, "answered")
     return {"ok": True}
 
 
 @router.post("/api/deliveries/{did}/decline")
-async def decline(did: int) -> dict:
+async def decline(did: int, c: Caller = Depends(auth.caller)) -> dict:
+    _own_delivery(did, c)
     core.virtual_deadlines.pop(did, None)
     await core.no_answer(did)
     return {"ok": True}
 
 
 @router.get("/api/deliveries")
-def deliveries(status: str | None = None, village_id: int | None = None, real: bool = False, limit: int = Query(100, le=1000)) -> list[dict]:
+def deliveries(status: str | None = None, village_id: int | None = None, real: bool = False, limit: int = Query(100, le=1000), c: Caller = Depends(auth.caller)) -> list[dict]:
+    auth.require_operator(c)
     with session_scope() as s:
         stmt = select(Delivery)
         if status:
@@ -491,8 +593,15 @@ def deliveries(status: str | None = None, village_id: int | None = None, real: b
 
 
 @router.get("/api/checkon")
-def checkon(village_id: int | None = None, volunteer_id: int | None = None, taluk: str | None = None, limit: int = Query(300, le=2000)) -> dict:
-    """People who have not confirmed safe for an active alert - the volunteer's to-do list."""
+def checkon(village_id: int | None = None, volunteer_id: int | None = None, taluk: str | None = None, limit: int = Query(300, le=2000), c: Caller = Depends(auth.caller)) -> dict:
+    """People who have not confirmed safe for an active alert - the volunteer's to-do list.
+    A volunteer sees only their own village (whatever they ask for); the operator sees any."""
+    if not c.operator:
+        if c.person is None:
+            raise HTTPException(401, "sign-in required")
+        if c.person.role not in {"volunteer", "officer"}:
+            raise HTTPException(403, "only volunteers can see the check-on list")
+        village_id, volunteer_id, taluk = c.person.village_id, None, None
     with session_scope() as s:
         if volunteer_id and not village_id:
             vol = s.get(Person, volunteer_id)
@@ -548,10 +657,22 @@ class MarkIn(BaseModel):
 
 
 @router.post("/api/checkon/mark")
-async def checkon_mark(body: MarkIn) -> dict:
+async def checkon_mark(body: MarkIn, c: Caller = Depends(auth.caller)) -> dict:
     if body.outcome not in {"safe", "help"}:
         raise HTTPException(400, "outcome must be safe or help")
-    ok = await core.mark_person(body.alert_id, body.person_id, body.outcome, by=body.by)
+    by = body.by
+    if not c.operator:
+        if c.person is None:
+            raise HTTPException(401, "sign-in required")
+        if c.person.role not in {"volunteer", "officer"}:
+            raise HTTPException(403, "only volunteers can mark people")
+        with session_scope() as s:
+            a = s.get(Alert, body.alert_id)
+            avid = a.village_id if a else None
+        if avid != c.person.village_id:
+            raise HTTPException(403, "that alert is not in your village")
+        by = f"volunteer:{c.person.id}"  # recorded by the server, not claimed by the client
+    ok = await core.mark_person(body.alert_id, body.person_id, body.outcome, by=by)
     if not ok:
         raise HTTPException(404, "no delivery for that person/alert")
     return {"ok": True}
@@ -568,9 +689,12 @@ class ReportIn(BaseModel):
 
 
 @router.post("/api/reports")
-async def create_report(body: ReportIn) -> dict:
+async def create_report(body: ReportIn, c: Caller = Depends(auth.caller)) -> dict:
     if body.kind not in {"strike", "damage", "injury", "shelter_full", "other"}:
         raise HTTPException(400, "bad kind")
+    auth.require_signed_in(c)  # no anonymous reports: they would reach the dashboard and the officer's feed
+    if c.person is not None:
+        body.person_id, body.village_id = c.person.id, c.person.village_id
     vid = body.village_id
     if vid is None and body.person_id:
         with session_scope() as s:
@@ -589,11 +713,13 @@ async def create_report(body: ReportIn) -> dict:
 
 
 @router.get("/api/reports")
-def reports(limit: int = 100) -> list[dict]:
+def reports(limit: int = 100, c: Caller = Depends(auth.caller)) -> list[dict]:
     with session_scope() as s:
         out = []
         for r in s.scalars(select(FieldReport).order_by(FieldReport.id.desc()).limit(limit)):
             d = r.to_dict()
+            if not c.operator:
+                d["person_id"] = None  # who reported is not public
             d["village"] = core.villages.get(r.village_id or -1, {}).get("name")
             out.append(d)
         return out
@@ -886,15 +1012,20 @@ async def twilio_inbound(request: Request) -> Response:
 
 # ----------------------------------------------------------------- WebSocket
 @router.websocket("/ws")
-async def ws_endpoint(ws: WebSocket, topics: str = "dashboard") -> None:
-    wanted = {t for t in topics.split(",") if t}
+async def ws_endpoint(ws: WebSocket, topics: str = "dashboard", token: str | None = None, admin: str | None = None) -> None:
+    # `app:<id>` / `phone:<id>` carry one person's alerts, so they need that person's token (or the operator's)
+    def allowed(ts) -> set[str]:
+        ok = {t for t in ts if auth.ws_allowed(t, token, admin)}
+        return ok or {"dashboard"}  # never fall through to the hub's "empty means everything"
+
+    wanted = allowed(t for t in topics.split(",") if t)
     await core.hub.connect(ws, wanted)
     try:
         await ws.send_json({"type": "hello", "topics": sorted(wanted), "mode": core.mode})
         while True:
             msg: Any = await ws.receive_json()
             if isinstance(msg, dict) and "subscribe" in msg:
-                core.hub.set_topics(ws, {t for t in msg["subscribe"] if isinstance(t, str)})
+                core.hub.set_topics(ws, allowed(t for t in msg["subscribe"] if isinstance(t, str)))
             elif isinstance(msg, dict) and msg.get("type") == "ping":
                 await ws.send_json({"type": "pong", "t": core.clock.now().isoformat()})
     except WebSocketDisconnect:

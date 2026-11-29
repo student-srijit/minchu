@@ -81,6 +81,7 @@ class Person(Base):
     keypad_phone: Mapped[bool] = mapped_column(Boolean, default=True)
     telegram_chat_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     push_token: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)  # SHA-256 of the sign-in secret (see auth.py)
     is_synthetic: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
     notes: Mapped[str] = mapped_column(Text, default="")
@@ -326,6 +327,17 @@ SessionLocal = sessionmaker(bind=engine, expire_on_commit=False, future=True)
 
 def init_db() -> None:
     Base.metadata.create_all(engine)
+    _add_missing_columns()
+
+
+def _add_missing_columns() -> None:
+    """create_all never alters an existing table, so a database made before a column existed gets it here."""
+    from sqlalchemy import inspect, text
+
+    have = {c["name"] for c in inspect(engine).get_columns("people")}
+    if "token_hash" not in have:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE people ADD COLUMN token_hash VARCHAR(64)"))
 
 
 @contextmanager

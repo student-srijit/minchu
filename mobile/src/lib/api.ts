@@ -32,8 +32,24 @@ export function engineUrl() {
 
 export const hasEngine = () => base.length > 0;
 
+/** The signed-in person's token. Sent as `Authorization: Bearer ...` on every request, including the saved ones in flushOutbox. */
+let authToken: string | null = null;
+let onUnauthorized: ((tokenUsed: string) => void) | null = null;
+
+export function setAuthToken(token: string | null) {
+  authToken = token || null;
+}
+
+export const getAuthToken = () => authToken;
+
+/** Called when the server says the token we sent is no longer valid, so the app can sign the person out. */
+export function setUnauthorizedHandler(fn: ((tokenUsed: string) => void) | null) {
+  onUnauthorized = fn;
+}
+
 export function wsUrl(topics: string[]) {
-  return `${base.replace(/^http/, "ws")}/ws?topics=${encodeURIComponent(topics.join(","))}`;
+  const token = authToken ? `&token=${encodeURIComponent(authToken)}` : "";
+  return `${base.replace(/^http/, "ws")}/ws?topics=${encodeURIComponent(topics.join(","))}${token}`;
 }
 
 export function audioUrl(path: string | null | undefined): string | null {
@@ -66,12 +82,17 @@ async function rawRequest<T>(method: string, path: string, body?: unknown, timeo
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
+    const tokenUsed = authToken;
+    const headers: Record<string, string> = {};
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (tokenUsed) headers.Authorization = `Bearer ${tokenUsed}`;
     const res = await fetch(`${base}${path}`, {
       method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: ctrl.signal,
     });
+    if (res.status === 401 && tokenUsed && !path.startsWith("/api/auth/login")) onUnauthorized?.(tokenUsed);
     if (!res.ok) {
       let msg = `${res.status}`;
       try {
@@ -191,6 +212,9 @@ export async function ensureAppChannel(p: Person) {
 }
 
 // ---------- shared types (subset of the engine's) ----------
+/** What registering returns: the person, plus their sign-in code (shown once by the server). */
+export type Registered = Person & { token: string };
+
 export interface Person {
   id: number;
   name: string;

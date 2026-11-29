@@ -26,7 +26,7 @@ export default function Checkon() {
   const load = useCallback(async () => {
     if (!settings.personId) return;
     try {
-      setData(await api.get<CheckonResp>(`/api/checkon?volunteer_id=${settings.personId}&limit=300`));
+      setData(await api.get<CheckonResp>("/api/checkon?limit=300"));
       setErr("");
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Failed");
@@ -46,7 +46,7 @@ export default function Checkon() {
     const key = `${it.alert_id}-${it.person.id}`;
     setBusy(key);
     try {
-      await api.post("/api/checkon/mark", { alert_id: it.alert_id, person_id: it.person.id, outcome, by: `volunteer:${settings.personId}` });
+      await api.post("/api/checkon/mark", { alert_id: it.alert_id, person_id: it.person.id, outcome });
       setData((d) => (d ? { ...d, items: outcome === "safe" ? d.items.filter((x) => `${x.alert_id}-${x.person.id}` !== key) : d.items.map((x) => (`${x.alert_id}-${x.person.id}` === key ? { ...x, status: "help", priority: 0 } : x)) } : d));
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Failed");

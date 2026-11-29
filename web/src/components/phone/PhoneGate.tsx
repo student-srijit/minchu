@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { Phone } from "lucide-react";
-import { useConfig } from "@/lib/config";
+import { useConfig, useIsAdmin } from "@/lib/config";
 import { Empty } from "@/components/ui";
+import Locked from "@/components/Locked";
 import PhoneSim from "./PhoneSim";
 
 /** The simulator stands in for a villager's phone using seeded demo people, so it only exists where those do. */
 export default function PhoneGate() {
   const config = useConfig();
+  const admin = useIsAdmin();
   if (!config) return <div className="h-64 animate-pulse rounded-2xl bg-panel" />;
   if (!config.demo_data) {
     return (
@@ -21,6 +23,13 @@ export default function PhoneGate() {
           <Link href="/dashboard" className="font-semibold text-muted hover:text-text">Open the command centre</Link>
         </div>
       </div>
+    );
+  }
+  if (!admin) {
+    return (
+      <Locked title="The phone simulator is an operator tool">
+        It plays a registered person&apos;s phone, so it can only be used with the operator token.
+      </Locked>
     );
   }
   return <PhoneSim />;

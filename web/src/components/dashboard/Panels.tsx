@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { AlertTriangle, CheckCircle2, CloudLightning, Loader2, LifeBuoy, PhoneCall, RefreshCw, Sparkles, Users, Zap, Clock, Thermometer } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
+import { useIsAdmin } from "@/lib/config";
 import { useEngine } from "@/lib/store";
 import { compact, cx, etaText, full, hm, LEVEL_BY_CODE, pct, wmo, compass } from "@/lib/format";
 import type { CheckonItem, EventT } from "@/lib/types";
+import Locked from "@/components/Locked";
 import { Button, Empty, LevelBadge, Panel, Pill, SegmentedBar, StatTile } from "@/components/ui";
 
 export function KpiPanel() {
@@ -162,13 +164,34 @@ export function CheckonList({ onSelect }: { onSelect: (id: number) => void }) {
   const [data, setData] = useState<{ counts: { help: number; escalated: number; pending: number }; items: CheckonItem[] } | null>(null);
   const tick = useEngine((s) => (s.snapshot ? Math.floor(new Date(s.snapshot.t).getTime() / 20000) : 0));
   const connected = useEngine((s) => s.connected);
+  const admin = useIsAdmin();
+  const [rejected, setRejected] = useState(false); // the saved operator token was refused
+  const [err, setErr] = useState("");
   useEffect(() => {
-    if (!connected) return;
-    api.get<typeof data>("/api/checkon?limit=150").then(setData).catch(() => {});
-  }, [tick, connected]);
+    if (!connected || !admin) return;
+    api
+      .get<typeof data>("/api/checkon?limit=150")
+      .then((d) => (setData(d), setRejected(false)))
+      .catch((e) => {
+        if (e instanceof ApiError && e.status === 401) setRejected(true);
+      });
+  }, [tick, connected, admin]);
   async function mark(it: CheckonItem, outcome: "safe" | "help") {
-    await api.post("/api/checkon/mark", { alert_id: it.alert_id, person_id: it.person.id, outcome, by: "officer (dashboard)" });
+    setErr("");
+    try {
+      await api.post("/api/checkon/mark", { alert_id: it.alert_id, person_id: it.person.id, outcome, by: "officer (dashboard)" });
+    } catch (e) {
+      setErr(e instanceof ApiError && e.status === 401 ? "The operator token was not accepted, so this was not saved. Check it in Settings." : e instanceof Error ? e.message : "Could not save that");
+      return;
+    }
     setData((d) => (d ? { ...d, items: d.items.filter((x) => !(x.person.id === it.person.id && x.alert_id === it.alert_id) || outcome === "help") } : d));
+  }
+  if (!admin || rejected) {
+    return (
+      <Locked title="The check-on list is private" rejected={rejected}>
+        It names the people who have not confirmed safe, so only the operator and village volunteers see it.
+      </Locked>
+    );
   }
   if (!data) return <Empty title="Loading…" />;
   if (!data.items.length) return <Empty icon={<CheckCircle2 className="size-6" />} title="Nobody to check on">People who were alerted and have not confirmed safe appear here, with anyone who asked for help at the top.</Empty>;
@@ -179,6 +202,11 @@ export function CheckonList({ onSelect }: { onSelect: (id: number) => void }) {
         <Pill tone="warn">{data.counts.escalated} unreachable</Pill>
         <Pill>{data.counts.pending} not yet safe</Pill>
       </div>
+      {err && (
+        <p role="alert" className="px-3 pb-1 text-xs text-[#ff8a8b]">
+          {err}
+        </p>
+      )}
       <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
         {data.items.map((it) => (
           <li key={`${it.alert_id}-${it.person.id}`} className="flex items-center gap-2 px-3 py-2">
