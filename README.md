@@ -23,7 +23,7 @@ Lightning killed **2,558 people in India in 2023**, about 40% of all deaths from
 | [`web/`](web/) | **Next.js 16 command centre**: live map (1,490 real villages, storm cells, 60-minute threat cones, animated lightning), KPIs, AI situation brief, live feed, check-on list, village drawer with a Kannada call preview, **phone simulator**, beacon pages, analytics, storm reports, QR join page, integration status. |
 | [`mobile/`](mobile/) | **Expo app "Minchu Mitra"** (offline-first, builds to an APK): volunteer mode (village status, storm radar, check-on list, register villagers, field reports) and farmer mode (big voice-first "I'm safe" screen). Connects to the cloud by itself, keeps working with no internet (saved data, bundled villages, on-phone voice, actions queued and sent later), has an on-device **demo mode** that needs no server, and an offline Kannada safety guide. |
 | [`firmware/`](firmware/) | **ESP32 village beacon**: siren plus red/amber/green light, HTTP polling or MQTT. |
-| [`docs/`](docs/) | [Demo script](docs/DEMO.md) · [Pitch & judge Q&A](docs/PITCH.md) · [Architecture](docs/ARCHITECTURE.md) |
+| [`docs/`](docs/) | [Demo script](docs/DEMO.md) · [Pitch & judge Q&A](docs/PITCH.md) · [Architecture](docs/ARCHITECTURE.md) · [**Deploy to Render**](docs/DEPLOY.md) |
 
 ## Quick start (no keys needed)
 
