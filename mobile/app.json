@@ -1,0 +1,64 @@
+{
+  "expo": {
+    "name": "Minchu Mitra",
+    "slug": "minchu-mitra",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "minchu",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0a0e13",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "in.minchu.mitra",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Minchu attaches your location to lightning strike and damage reports."
+      }
+    },
+    "android": {
+      "package": "in.minchu.mitra",
+      "adaptiveIcon": {
+        "backgroundColor": "#0a0e13",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "VIBRATE",
+        "POST_NOTIFICATIONS"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-audio",
+      [
+        "expo-notifications",
+        {
+          "color": "#ffd23f",
+          "defaultChannel": "lightning-alerts"
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Minchu attaches your location to lightning strike and damage reports."
+        }
+      ],
+      "expo-asset",
+      "./plugins/withCleartextTraffic"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "engineUrl": ""
+    }
+  }
+}

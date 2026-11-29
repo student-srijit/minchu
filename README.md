@@ -1,0 +1,98 @@
+# ⚡ Minchu · ಮಿಂಚು
+### The lightning warning that reaches the field
+
+Lightning killed **2,558 people in India in 2023**, about 40% of all deaths from natural forces and more than any other natural hazard (NCRB, *Accidental Deaths & Suicides in India 2023*). India can already detect lightning: Karnataka has a sensor network and the Sidilu app, and IMD runs Damini. The gap is the **last mile**. Those are smartphone apps that show text. The people who die are farmers, labourers and shepherds in open fields with **keypad phones**. Many can't read, and none of them open apps.
+
+**Minchu** gets the warning to them and **checks that it arrived**:
+
+1. **Detect.** Track thunderstorm cells (live Open-Meteo data or a sensor feed) and project each one 75 minutes ahead along its steering wind.
+2. **Decide.** Give every village an ETA. **Watch** (≤60 min) goes to volunteers and lights beacons amber. **Warning** (≤30 min) calls everyone. **Danger** means strikes within 10 km.
+3. **Reach.** A **voice call in Kannada** (or Hindi or Telugu) names the village's nearest pucca building and its direction (*"Government Hospital Jawalagera, 350 m south-east"*). SMS, Telegram and WhatsApp go out too, and a **₹400 ESP32 siren** warns people without phones.
+4. **Confirm.** **Press 1 if safe, 2 for help.** No answer after 3 tries puts the person on the **village volunteer's check-on list**.
+5. **All clear** after 30 quiet minutes (the 30-30 rule), followed by an automatic **post-storm report** for the district office.
+
+> Designed around one person: **Basamma, 46**, a cotton farmer in Jawalagera (Sindhanur taluk) with a ₹1,200 keypad phone.
+
+---
+
+## What's in this repo
+
+| Path | What |
+|---|---|
+| [`engine/`](engine/) | **FastAPI engine** (Python): storm tracking, nowcasting, the alert decisions, delivery to every channel with retries and escalation, the Twilio IVR, the Telegram bot, Claude and Sarvam integration, WebSocket realtime, and a SQLite or Postgres database. 28 tests. |
+| [`web/`](web/) | **Next.js 16 command centre**: live map (1,490 real villages, storm cells, 60-minute threat cones, animated lightning), KPIs, AI situation brief, live feed, check-on list, village drawer with a Kannada call preview, **phone simulator**, beacon pages, analytics, storm reports, QR join page, integration status. |
+| [`mobile/`](mobile/) | **Expo app "Minchu Mitra"** (offline-first, builds to an APK): volunteer mode (village status, storm radar, check-on list, register villagers, field reports) and farmer mode (big voice-first "I'm safe" screen). Connects to the cloud by itself, keeps working with no internet (saved data, bundled villages, on-phone voice, actions queued and sent later), has an on-device **demo mode** that needs no server, and an offline Kannada safety guide. |
+| [`firmware/`](firmware/) | **ESP32 village beacon**: siren plus red/amber/green light, HTTP polling or MQTT. |
+| [`docs/`](docs/) | [Demo script](docs/DEMO.md) · [Pitch & judge Q&A](docs/PITCH.md) · [Architecture](docs/ARCHITECTURE.md) |
+
+## Quick start (no keys needed)
+
+**Prerequisites:** Python 3.11+, Node 20.9+.
+
+```powershell
+# Windows, from the repo root - installs deps on first run, starts both servers
+.\dev.ps1
+```
+```bash
+# macOS / Linux / Git Bash
+./dev.sh
+```
+
+Or run each server by hand:
+
+```bash
+cd engine && python -m venv .venv && .venv/Scripts/pip install -r requirements.txt   # (bin/pip on mac/linux)
+.venv/Scripts/python -m uvicorn minchu.main:app --host 0.0.0.0 --port 8000
+cd web && npm install && npm run dev            # http://localhost:3000
+```
+
+Then:
+
+1. Open **http://localhost:3000/dashboard** and press **Start storm** (Sindhanur–Manvi–Raichur squall line).
+2. Open **http://localhost:3000/phone** in another window (or on a phone) and tap **Switch on**. When the storm is about 30 minutes from Basamma's village, the phone **rings in Kannada**. Press **1**.
+3. Watch villages turn amber → orange → red, lightning flash, people confirm safe, help requests appear, and volunteers get check-on lists. The all-clear and the post-storm report follow.
+4. Press **Go live** to switch to real thunderstorm detection over Karnataka from Open-Meteo.
+
+The first boot seeds the database from `engine/minchu/data/region.json`: the OpenStreetMap villages and shelters, plus about 14k **simulated** registered villagers. Simulated people have `SIM-` numbers and are never actually dialled. To rebuild the dataset: `cd engine && python -m scripts.build_dataset`.
+
+## Turn on real channels (all optional, all free or free-trial)
+
+Copy `engine/.env.example` to `engine/.env`. Each key switches on one integration, and **Integrations** in the web app shows what's live.
+
+| Service | Key | What it adds |
+|---|---|---|
+| **OpenStreetMap** (Overpass) | – | Real villages, taluks and named shelters (bundled) |
+| **Open-Meteo** | – | Live thunderstorm detection (`Go live`) and the weather strip |
+| **Claude** | `ANTHROPIC_API_KEY` | Personalised alert wording (checked against the safety template), situation briefs, post-storm reports |
+| **Sarvam AI** | `SARVAM_API_KEY` | Natural Kannada/Hindi/Telugu voice; speech-to-text. **gTTS** is the free fallback voice |
+| **Twilio** | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` (+ `PUBLIC_BASE_URL`) | Real voice calls with keypress capture, SMS (reply 1/2), helpline |
+| **WhatsApp** (Twilio sandbox) | `TWILIO_WHATSAPP_FROM` | WhatsApp alerts with the voice note |
+| **Telegram** | `TELEGRAM_BOT_TOKEN` | Free self-registration bot: pick a village, get text and a voice note with **I'm safe / Need help** buttons |
+| **Expo push** | – | Mitra app notifications |
+| **MQTT** (HiveMQ) | `MQTT_ENABLED=1` | Push to ESP32 beacons |
+| **Supabase / Postgres** | `DATABASE_URL` (+ `pip install "psycopg[binary]"`) | Hosted database instead of SQLite |
+
+**Real call to a judge's phone:** set `MINCHU_DEMO_PHONE=+91…` (verify the number in your Twilio trial console) and `PUBLIC_BASE_URL` (e.g. `cloudflared tunnel --url http://localhost:8000`). Basamma's call then rings that phone.
+
+## Before you present: is every service up?
+
+Open **Integrations → Run live check** in the web app, or run `cd engine && .venv/Scripts/python -m scripts.check_services`. Each check makes a real request: Open-Meteo, the map tiles, OSM Overpass, Kannada TTS, Expo push, a publish/subscribe round trip on the HiveMQ broker, Telegram, Twilio, Sarvam and Claude. Each shows ✅ working, ❌ failed, or ⚪ not configured.
+
+## Tests
+
+```bash
+cd engine && .venv/Scripts/python -m pytest -q        # 34 tests: nowcast, scenarios, templates, full storm lifecycle,
+                                                      # + Twilio IVR/SMS webhooks, Telegram bot flow, Sarvam, Claude, Expo push, MQTT (faked APIs)
+cd engine && .venv/Scripts/python scripts/smoke_test.py   # 33 live checks against a running engine (then delete var/minchu.db before the demo)
+cd web && npx tsc --noEmit && npx eslint src && npx next build
+cd mobile && npx tsc --noEmit && npx expo lint && npx expo export --platform android   # also: npx expo start --web
+```
+
+## Honest limits
+
+- Storm scenarios are **simulations** modelled on typical north-Karnataka storm behaviour, not replays of recorded storms. Live mode uses model data (Open-Meteo thunderstorm codes, CAPE and wind), not a lightning sensor network. Production would plug into KSNDMC/IITM lightning sensor feeds.
+- Villages where a storm **forms directly overhead** get little or no lead time. The drill reports show this honestly as "lead 0 min".
+- The mobile app's offline voice uses the phone's own text-to-speech, so it needs a Kannada voice installed on the phone (most Android phones have one). Offline, the app shows the **last saved** status, clearly marked as possibly out of date; it cannot know about a storm it has not been told about. Android remote push is not configured (no Firebase project), so alerts reach the app over its live connection while it is open.
+- Population figures are OSM values where present, otherwise estimates. The registered villagers in the database are simulated.
+
+Data © OpenStreetMap contributors (ODbL) · Weather: Open-Meteo (CC BY 4.0).

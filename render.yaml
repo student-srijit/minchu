@@ -1,0 +1,28 @@
+# One-click deploy of the engine to Render (free tier). Deploy web/ to Vercel and set
+# NEXT_PUBLIC_ENGINE_URL to this service's URL.
+services:
+  - type: web
+    name: minchu-engine
+    runtime: docker
+    rootDir: engine
+    plan: free
+    region: singapore   # closest Render region to Karnataka
+    healthCheckPath: /api/health
+    envVars:
+      - key: MINCHU_MODE
+        value: sim
+      - key: MINCHU_ADMIN_TOKEN
+        generateValue: true
+      # PUBLIC_BASE_URL is optional: on Render the engine falls back to RENDER_EXTERNAL_URL by itself.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_FROM_NUMBER
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
