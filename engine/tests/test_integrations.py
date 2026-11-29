@@ -263,3 +263,15 @@ def test_mqtt_publish_topic_and_payload(monkeypatch):
     m.publish("BCN-DEMO", {"level": "danger", "siren": True})
     assert published == [(f"{settings.mqtt_prefix}/beacon/BCN-DEMO", {"level": "danger", "siren": True}, 1, True)]
     assert broker_address("localhost", 1883) in {"127.0.0.1", "localhost"}
+
+
+def test_root_serves_a_landing_page_instead_of_not_found(tmp_path):
+    from minchu.main import create_app
+
+    with TestClient(create_app()) as client:
+        r = client.get("/")
+        assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+        assert "Minchu" in r.text and "/api/health" in r.text and "MinchuMitra.apk" in r.text
+        assert "__MODE__" not in r.text and "__VILLAGES__" not in r.text  # placeholders were filled in
+        assert client.get("/api/health").json()["ok"] is True  # the API itself is unaffected
+        assert client.get("/docs").status_code == 200

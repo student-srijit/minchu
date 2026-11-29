@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import PlainTextResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 
@@ -30,6 +30,40 @@ def bind(c: Core) -> None:
 def require_admin(x_minchu_token: str | None = Header(default=None)) -> None:
     if settings.admin_token and x_minchu_token != settings.admin_token:
         raise HTTPException(401, "admin token required")
+
+
+_LANDING = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Minchu engine</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#0a0e13;color:#e6edf5;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:grid;place-items:center;min-height:100vh;padding:24px}
+main{max-width:560px;width:100%}.bolt{width:56px;height:56px;border-radius:16px;background:#ffd23f;display:grid;place-items:center;margin-bottom:16px}
+h1{margin:0 0 4px;font-size:28px}h1 span{color:#8b9bb0;font-weight:600}p{color:#8b9bb0;margin:6px 0 18px}
+.ok{display:inline-flex;gap:8px;align-items:center;background:#111821;border:1px solid #223041;border-radius:999px;padding:6px 14px;color:#e6edf5;font-size:14px}
+.ok i{width:9px;height:9px;border-radius:50%;background:#0aac23;display:inline-block}
+ul{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:10px}
+a{display:block;background:#111821;border:1px solid #223041;border-radius:12px;padding:12px 14px;color:#e6edf5;text-decoration:none}
+a:hover{border-color:#ffd23f}a small{display:block;color:#8b9bb0;font-size:13px}
+footer{margin-top:22px;font-size:12.5px;color:#5f6f84}
+</style></head><body><main>
+<div class="bolt"><svg width="30" height="30" viewBox="0 0 24 24" fill="#1a1400"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
+<h1>Minchu <span>ಮಿಂಚು</span></h1>
+<p>The lightning warning that reaches the field. This address is the Minchu <b>engine</b> (the API that the Android app and the dashboard talk to).</p>
+<span class="ok"><i></i>Running &middot; __MODE__ mode &middot; __VILLAGES__ villages</span>
+<ul>
+<li><a href="https://github.com/student-srijit/minchu/releases/latest/download/MinchuMitra.apk">Download the Android app<small>Minchu Mitra (APK, 29 MB, Android 7+)</small></a></li>
+<li><a href="/api/health">Health check<small>/api/health</small></a></li>
+<li><a href="/docs">API reference<small>/docs, interactive</small></a></li>
+<li><a href="https://github.com/student-srijit/minchu">Source code and docs<small>github.com/student-srijit/minchu</small></a></li>
+</ul>
+<footer>Free-tier server: it sleeps when idle, so the first request after a break can take about a minute.</footer>
+</main></body></html>"""
+
+
+@router.get("/", include_in_schema=False)
+def landing() -> HTMLResponse:
+    """Friendly page for people who open the engine address in a browser."""
+    return HTMLResponse(_LANDING.replace("__MODE__", core.mode).replace("__VILLAGES__", f"{len(core.villages):,}"))
 
 
 # ----------------------------------------------------------------- meta
