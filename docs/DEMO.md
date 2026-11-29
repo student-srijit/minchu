@@ -4,7 +4,7 @@
 
 - [ ] Laptop: `.\dev.ps1`. Big screen on **/dashboard**, second tab on **/reports**.
 - [ ] Judge phone: scan the **Basamma** QR on **/join** (same Wi-Fi), or open `http://<laptop-ip>:3000/phone`. Tap **Switch on**, then put it **face up on the judges' table**.
-- [ ] Spare phone or tablet: open **/beacon/BCN-DEMO** full-screen and tap **Enable siren**. This is the village beacon.
+- [ ] Spare phone or tablet: open **/beacon/view?id=BCN-DEMO** full-screen and tap **Enable siren**. This is the village beacon.
 - [ ] Optional: the ESP32 beacon on the table, already flashed with `BCN-DEMO`.
 - [ ] Optional: with Twilio set up and `MINCHU_DEMO_PHONE` = a judge's verified number, their **real SIM** rings.
 - [ ] Press the reset button on the dashboard so the map is clean. Speed 12×.

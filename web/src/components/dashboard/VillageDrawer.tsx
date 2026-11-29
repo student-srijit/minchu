@@ -199,7 +199,7 @@ export default function VillageDrawer({ id, onClose, onDetail }: { id: number; o
             <div className="flex items-center gap-2 rounded-xl border border-line bg-panel-2 p-3 text-sm">
               <RadioTower className="size-4 text-bolt" />
               {d.beacons.map((b) => (
-                <a key={b.id} href={`/beacon/${b.id}`} target="_blank" className="underline decoration-line-2 underline-offset-4 hover:text-bolt">
+                <a key={b.id} href={`/beacon/view?id=${encodeURIComponent(b.id)}`} target="_blank" className="underline decoration-line-2 underline-offset-4 hover:text-bolt">
                   {b.id}
                 </a>
               ))}

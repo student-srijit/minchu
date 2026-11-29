@@ -1,6 +1,6 @@
 # Deploy the Minchu engine to Render (free)
 
-> **Status: deployed.** Live at **https://minchu-engine.onrender.com** (Singapore). Health: `/api/health`. The mobile release build (`mobile/.env.production`) is already pointed at it. Pushes to `main` redeploy automatically (put `[skip render]` in a commit message to skip). The sections below are how it was set up and how to redo it.
+> **Status: deployed.** Two services from one Blueprint (`render.yaml`): the public **website** `minchu-web` (static files: instant, never sleeps) and the **engine** `minchu-engine` (the API, https://minchu-engine.onrender.com, Singapore). Visitors use the website; the engine is the backend for the app, the dashboard and demos. The engine auto-starts the demo storm on boot (`MINCHU_AUTOSTART=1`). Health: `/api/health`. The mobile release build (`mobile/.env.production`) is already pointed at it. Pushes to `main` redeploy automatically (put `[skip render]` in a commit message to skip). The sections below are how it was set up and how to redo it.
 
 The repo is ready: `render.yaml` at the root describes the service, `engine/Dockerfile` builds it, dependencies are pinned, and the engine fits in the free tier (about 150 MB of the 512 MB, measured during a full storm).
 
@@ -48,3 +48,19 @@ The engine finds its own public address (`RENDER_EXTERNAL_URL`), so voice-note l
 curl https://<your-service>.onrender.com/api/health
 curl https://<your-service>.onrender.com/api/integrations/check   # live status of every free service
 ```
+
+## 6. Optional free keys (nothing is required; the demo works without any)
+
+Add each under Render, service `minchu-engine`, **Environment**. Check them afterwards at `/api/integrations/check`.
+
+| Key(s) | Free? | Where to get it | What it switches on |
+|---|---|---|---|
+| `TELEGRAM_BOT_TOKEN` | Free | Telegram, chat with **@BotFather**, `/newbot` | A self-registration bot: villagers pick a village, get alerts and **I'm safe / Need help** buttons |
+| `SARVAM_API_KEY` | Free credits on sign-up | https://dashboard.sarvam.ai | Natural Kannada / Hindi / Telugu voice (instead of the gTTS fallback) |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | Free trial credit | https://www.twilio.com/try-twilio | Real voice calls and SMS (trial: only to numbers you verify in the console) |
+| `MINCHU_DEMO_PHONE` | n/a | A number you verified in Twilio, as `+91...` | Basamma's demo call rings that phone |
+| `MQTT_ENABLED=1` | Free (public HiveMQ broker) | none | Push to ESP32 beacons |
+| `DATABASE_URL` | Free tier | https://supabase.com, Project settings, Database (use the pooled URI) | Keeps people and storms across restarts (also add `psycopg[binary]` to `engine/requirements.txt`) |
+| `ANTHROPIC_API_KEY` | Not free (needs API credits) | https://console.anthropic.com | AI-worded alerts and situation briefs; without it the built-in Kannada templates are used |
+
+No key is needed for maps (Esri / OpenStreetMap), weather (Open-Meteo) or the Expo push service.

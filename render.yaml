@@ -1,5 +1,6 @@
-# One-click deploy of the engine to Render (free tier). Deploy web/ to Vercel and set
-# NEXT_PUBLIC_ENGINE_URL to this service's URL.
+# Two services on Render's free tier:
+#   minchu-web     the public website (static files: instant, never sleeps)
+#   minchu-engine  the API behind it (for the app, the dashboard and judges' demos)
 services:
   - type: web
     name: minchu-engine
@@ -11,6 +12,9 @@ services:
     envVars:
       - key: MINCHU_MODE
         value: sim
+      # start the demo storm on boot so the dashboard shows something when the site wakes the engine
+      - key: MINCHU_AUTOSTART
+        value: "1"
       - key: MINCHU_ADMIN_TOKEN
         generateValue: true
       # PUBLIC_BASE_URL is optional: on Render the engine falls back to RENDER_EXTERNAL_URL by itself.
@@ -26,3 +30,21 @@ services:
         sync: false
       - key: TELEGRAM_BOT_TOKEN
         sync: false
+
+  - type: web
+    name: minchu-web
+    runtime: static
+    rootDir: web
+    buildCommand: npm ci --include=dev && npm run build
+    staticPublishPath: out
+    envVars:
+      - key: STATIC_EXPORT
+        value: "1"
+      - key: NEXT_PUBLIC_ENGINE_URL
+        value: https://minchu-engine.onrender.com
+      - key: NODE_VERSION
+        value: "22"
+    headers:
+      - path: /_next/static/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable

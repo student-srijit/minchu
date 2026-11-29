@@ -36,7 +36,7 @@ export default function BeaconList() {
           const lvl = levelOf(b.id);
           const color = lvl === "clear" ? "#2a3646" : LEVELS[lvl]?.color;
           return (
-            <Link key={b.id} href={`/beacon/${b.id}`} className="group flex items-center gap-4 rounded-2xl border border-line bg-panel p-4 transition-colors hover:border-line-2 hover:bg-panel-2">
+            <Link key={b.id} href={`/beacon/view?id=${encodeURIComponent(b.id)}`} className="group flex items-center gap-4 rounded-2xl border border-line bg-panel p-4 transition-colors hover:border-line-2 hover:bg-panel-2">
               <span className="size-10 shrink-0 rotate-45 rounded-md border-2 border-[#0a0e13]" style={{ background: color, boxShadow: lvl === "clear" ? "none" : `0 0 24px ${color}` }} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">

@@ -39,4 +39,4 @@ The beacon polls `GET /api/beacons/<id>/state` every 3 s and posts a heartbeat (
 | Green steady | **All clear** |
 | Amber blinking | **No signal** from the engine for 2 min, so it is never a silent all-clear |
 
-No hardware at the demo? Open `/beacon/BCN-DEMO` full-screen on a spare phone. It behaves exactly like the device, including the siren once you tap "Enable siren".
+No hardware at the demo? Open `/beacon/view?id=BCN-DEMO` full-screen on a spare phone. It behaves exactly like the device, including the siren once you tap "Enable siren".

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Volume2, VolumeX } from "lucide-react";
 import { api, WS_URL } from "@/lib/api";
@@ -54,8 +54,7 @@ function useSiren(on: boolean, fast: boolean, enabled: boolean) {
 }
 
 export default function BeaconView() {
-  const params = useParams<{ id: string }>();
-  const id = decodeURIComponent(params.id);
+  const id = useSearchParams().get("id") ?? "BCN-DEMO";
   const [st, setSt] = useState<BeaconState | null>(null);
   const [sound, setSound] = useState(false);
   const [err, setErr] = useState("");
