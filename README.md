@@ -15,6 +15,18 @@ Lightning killed **2,558 people in India in 2023**, about 40% of all deaths from
 
 ---
 
+## Download the app (Android)
+
+<p align="center">
+  <a href="https://github.com/student-srijit/minchu/releases/latest/download/MinchuMitra.apk">
+    <img src="docs/qr-apk-card.png" alt="Scan to install Minchu Mitra for Android" width="300">
+  </a>
+</p>
+
+Scan the code with your phone camera, or [**download MinchuMitra.apk**](https://github.com/student-srijit/minchu/releases/latest/download/MinchuMitra.apk) (29 MB, Android 7.0+, 64-bit ARM), then open it and allow "Install unknown apps". It connects to the live engine by itself, keeps working offline, and has an on-device **demo mode** for trying it with no internet. All releases: [Releases](https://github.com/student-srijit/minchu/releases).
+
+---
+
 ## What's in this repo
 
 | Path | What |
