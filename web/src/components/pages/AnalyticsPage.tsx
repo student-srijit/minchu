@@ -40,20 +40,24 @@ export default function AnalyticsPage() {
         <StatTile label="Villages covered" value={full(c.villages)} icon={<MapPinned className="size-3" />} sub="Raichur · Yadgir · Koppal" />
         <StatTile label="Mapped shelters" value={pct(c.villages_with_shelter, c.villages)} icon={<Building2 className="size-3" />} sub={`${full(c.villages_with_shelter)} villages`} />
         <StatTile label="Population" value={compact(c.population)} icon={<Users className="size-3" />} sub="in covered villages" />
-        <StatTile label="Registered" value={compact(c.registered)} icon={<Users className="size-3" />} sub={`${full(c.registered_real)} real, rest simulated`} />
+        <StatTile label="Registered" value={compact(c.registered)} icon={<Users className="size-3" />} sub={c.registered > c.registered_real ? `${full(c.registered_real)} real, rest simulated` : "real registrations"} />
         <StatTile label="Keypad phones" value={pct(c.keypad_phones, c.registered)} icon={<Smartphone className="size-3" />} sub="no app needed" />
         <StatTile label="Beacons" value={c.beacons} icon={<RadioTower className="size-3" />} sub="village sirens" />
       </div>
 
       <Panel kicker="Current / last storm" title="Alerted vs confirmed safe over time">
-        <LineChart
-          labels={tl.map((p) => hm(p.t))}
-          series={[
-            { key: "alerted", label: "People alerted", color: "var(--series-1)", values: tl.map((p) => p.alerted) },
-            { key: "safe", label: "Confirmed safe", color: "var(--series-3)", values: tl.map((p) => p.safe) },
-            { key: "help", label: "Asked for help", color: "var(--series-2)", values: tl.map((p) => p.help) },
-          ]}
-        />
+        {tl.length > 1 ? (
+          <LineChart
+            labels={tl.map((p) => hm(p.t))}
+            series={[
+              { key: "alerted", label: "People alerted", color: "var(--series-1)", values: tl.map((p) => p.alerted) },
+              { key: "safe", label: "Confirmed safe", color: "var(--series-3)", values: tl.map((p) => p.safe) },
+              { key: "help", label: "Asked for help", color: "var(--series-2)", values: tl.map((p) => p.help) },
+            ]}
+          />
+        ) : (
+          <p className="py-10 text-center text-sm text-faint">No storm to chart yet. This fills in when people are first alerted, whether in a real storm or a drill.</p>
+        )}
       </Panel>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -81,7 +85,7 @@ export default function AnalyticsPage() {
           {channelRows.length ? <BarList rows={channelRows} /> : <p className="text-sm text-faint">No messages yet.</p>}
         </Panel>
         <Panel kicker="Inclusion" title={<span className="inline-flex items-center gap-1.5"><Languages className="size-4" /> Registered people by language</span>}>
-          <BarList rows={langRows} />
+          {langRows.length ? <BarList rows={langRows} /> : <p className="text-sm text-faint">No one has registered yet.</p>}
         </Panel>
       </div>
 

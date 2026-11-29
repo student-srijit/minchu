@@ -89,3 +89,72 @@ def test_reset_clears_state(core):
             assert s.scalar(select(func.count()).select_from(Alert).where(Alert.status == "active")) == 0
 
     run(go())
+
+
+# ----------------------------------------------------------------- live vs drill
+
+
+def test_drill_labels_every_message_to_a_real_person(core):
+    """A simulated storm must never look like a real warning to a real person."""
+    from minchu import messages
+
+    async def scenario():
+        await core.start_scenario("raichur_squall")
+        for _ in range(140):
+            core.clock.advance(1)
+            await core.step()
+            while not core.queue.empty():
+                core.queue.get_nowait()  # inspect the created deliveries, do not send them
+
+    run(scenario())
+    with session_scope() as s:
+        demo = s.scalar(select(Person).where(Person.is_demo.is_(True), Person.role != "volunteer"))
+        rows = list(s.scalars(select(Delivery).where(Delivery.person_id == demo.id)))
+    assert rows, "the demo person should have been alerted"
+    assert all(r.text.startswith(messages.DRILL_PREFIX[r.language]) for r in rows)
+
+
+def test_missed_call_helpline_is_labelled_in_a_drill_but_not_when_live(core):
+    from minchu import messages
+
+    with session_scope() as s:
+        s.add(Person(name="Helpline Test", name_kn="", phone="+919000000123", village_id=1, language="en", role="farmer", channels="voice", keypad_phone=True, is_synthetic=False, is_demo=False, notes=""))
+    core.mode = "sim"
+    drill_text, _ = core.inbound_call_status("+919000000123")
+    core.mode = "live"
+    live_text, _ = core.inbound_call_status("+919000000123")
+    core.mode = "sim"
+    assert drill_text.startswith(messages.DRILL_PREFIX["en"])
+    assert not live_text.startswith(messages.DRILL_PREFIX["en"]) and "DRILL" not in live_text
+
+
+def test_drill_prefix_exists_for_every_language():
+    from minchu import messages
+
+    for lang in ("kn", "hi", "te", "en"):
+        assert messages.drill_text("X", lang).endswith("X") and messages.drill_text("X", lang) != "X"
+
+
+def test_a_live_first_boot_creates_no_fake_people(tmp_path):
+    """MINCHU_SEED_DEMO unset (a live deployment): real villages + beacons, zero synthetic or demo people."""
+    import json
+    import os
+    import subprocess
+    import sys
+
+    env = {**os.environ, "DATABASE_URL": f"sqlite:///{(tmp_path / 'live.db').as_posix()}", "MINCHU_SEED_DEMO": "0", "MINCHU_MODE": "live"}
+    code = (
+        "import json\n"
+        "from sqlalchemy import func, select\n"
+        "from minchu.db import Beacon, Person, Village, init_db, session_scope\n"
+        "from minchu.seed import seed_if_empty\n"
+        "init_db(); seed_if_empty()\n"
+        "with session_scope() as s:\n"
+        "    print(json.dumps({'villages': s.scalar(select(func.count()).select_from(Village)), 'people': s.scalar(select(func.count()).select_from(Person)), 'beacons': s.scalar(select(func.count()).select_from(Beacon)), 'demo_ids': [b.id for b in s.scalars(select(Beacon)) if 'DEMO' in b.id]}))\n"
+    )
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, cwd=str(__import__("pathlib").Path(__file__).resolve().parents[1]))
+    assert out.returncode == 0, out.stderr[-800:]
+    got = json.loads(out.stdout.strip().splitlines()[-1])
+    assert got["villages"] > 0 and got["beacons"] > 0
+    assert got["people"] == 0, "a live deployment must start with nobody registered"
+    assert got["demo_ids"] == [], "no demo beacon in a live deployment"

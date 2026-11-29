@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import BeaconView from "@/components/beacon/BeaconView";
 
-// One static page for every beacon: the id comes from the address (/beacon/view?id=BCN-DEMO),
+// One static page for every beacon: the id comes from the address (/beacon/view?id=<beacon id>),
 // so the site can be hosted as plain files while the engine decides which beacons exist.
 export default function BeaconPage() {
   return (

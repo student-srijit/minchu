@@ -60,14 +60,14 @@ export default function BeaconList() {
         <ol className="list-decimal space-y-2 pl-4 text-sm text-muted">
           <li>ESP32 dev board (₹300), a 12 V piezo siren via a transistor, red/amber/green LEDs (or a WS2812 ring), and a solar charge board for off-grid villages.</li>
           <li>
-            Flash <code className="rounded bg-panel-3 px-1 font-mono text-xs">firmware/beacon/beacon.ino</code> with your Wi-Fi details, the engine URL and a beacon ID (e.g. <code className="font-mono text-xs">BCN-DEMO</code>).
+            Flash <code className="rounded bg-panel-3 px-1 font-mono text-xs">firmware/beacon/beacon.ino</code> with your Wi-Fi details, the engine URL and one of the beacon IDs listed above (for example the first card&apos;s).
           </li>
           <li>The beacon polls <code className="font-mono text-xs">/api/beacons/&lt;id&gt;/state</code> every 3 s (or subscribes over MQTT) and sends a heartbeat with its battery level.</li>
           <li>Red fast blink + siren = lightning now. Orange slow blink = coming within 30 min. Amber steady = watch. Green = all clear.</li>
         </ol>
         <div className="mt-4 rounded-lg bg-panel-2 p-3 text-xs text-faint">
           <RadioTower className="mb-1 size-4 text-bolt" />
-          No hardware at the demo? Open any beacon page full-screen on a spare phone or laptop: it lights up and sounds the siren exactly like the device.
+          No hardware yet? Open any beacon page full-screen on a spare phone or laptop: it lights up and sounds the siren exactly like the device.
         </div>
       </Panel>
     </div>

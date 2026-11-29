@@ -1,12 +1,55 @@
-/** Stylised radar: villages, a storm cell sweeping north-east, and a phone ringing in its path. Pure SVG + CSS. */
+"use client";
+
+import { useMemo } from "react";
+import { useEngine } from "@/lib/store";
+import { compass, hm, LEVELS } from "@/lib/format";
+
+const W = 520;
+const H = 416;
+const PAD = 22;
+
+/**
+ * A live radar of the pilot region: every real village (from OpenStreetMap), coloured by its current threat
+ * level, with the thunderstorm cells and strikes the engine is tracking right now. Nothing here is invented:
+ * with no storm it simply shows the quiet map.
+ */
 export default function HeroVisual() {
-  const villages = [
-    [70, 250], [120, 210], [160, 290], [205, 240], [250, 180], [280, 270], [320, 220], [360, 160], [395, 250], [430, 200],
-    [110, 320], [190, 340], [300, 330], [380, 310], [450, 300], [150, 150], [230, 120], [330, 110], [420, 130], [470, 230],
-  ];
+  const villages = useEngine((s) => s.villages);
+  const snap = useEngine((s) => s.snapshot);
+  const connected = useEngine((s) => s.connected);
+
+  // fit the map to the real villages
+  const proj = useMemo(() => {
+    if (!villages.size) return null;
+    let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
+    for (const v of villages.values()) {
+      la0 = Math.min(la0, v.lat);
+      la1 = Math.max(la1, v.lat);
+      lo0 = Math.min(lo0, v.lon);
+      lo1 = Math.max(lo1, v.lon);
+    }
+    const latMid = (la0 + la1) / 2;
+    const cos = Math.cos((latMid * Math.PI) / 180);
+    const k = Math.min((W - 2 * PAD) / ((lo1 - lo0) * cos), (H - 2 * PAD) / (la1 - la0));
+    const cx = W / 2 - (((lo0 + lo1) / 2) * cos * k);
+    const cy = H / 2 + ((la0 + la1) / 2) * k;
+    return { k, x: (lon: number) => cx + lon * cos * k, y: (lat: number) => cy - lat * k };
+  }, [villages]);
+
+  const pts = useMemo(() => (proj ? [...villages.values()].map((v) => ({ id: v.id, x: proj.x(v.lon), y: proj.y(v.lat) })) : []), [proj, villages]);
+  const levelOf = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const r of snap?.levels ?? []) m.set(r[0], r[1]);
+    return m;
+  }, [snap?.levels]);
+
+  const cells = snap?.cells ?? [];
+  const mode = snap?.mode;
+  const colorFor = (code: number) => (code === 3 ? LEVELS.danger.color : code === 2 ? LEVELS.warning.color : code === 1 ? LEVELS.watch.color : "#4a5c72");
+
   return (
     <div className="relative aspect-[5/4] w-full overflow-hidden rounded-[28px] border border-line bg-[#0b1016] shadow-[0_40px_120px_rgba(0,0,0,0.55)]">
-      <svg viewBox="0 0 520 416" className="absolute inset-0 h-full w-full" aria-hidden>
+      <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full" aria-label="Live radar of Raichur, Yadgir and Koppal">
         <defs>
           <radialGradient id="storm" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="#dc3c3d" stopOpacity="0.75" />
@@ -15,76 +58,64 @@ export default function HeroVisual() {
           </radialGradient>
           <linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0">
             <stop offset="0%" stopColor="#ffd23f" stopOpacity="0" />
-            <stop offset="100%" stopColor="#ffd23f" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="#ffd23f" stopOpacity="0.14" />
           </linearGradient>
           <pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse">
             <path d="M26 0H0V26" fill="none" stroke="#1a2430" strokeWidth="1" />
           </pattern>
         </defs>
-        <rect width="520" height="416" fill="url(#grid)" />
-        {/* river */}
-        <path d="M-10 360 C 90 330, 140 380, 230 350 S 400 300, 540 330" fill="none" stroke="#173049" strokeWidth="6" />
-        {/* forecast cone */}
-        <path d="M60 330 L 215 150 L 330 220 L 150 380 Z" fill="#ffd23f" fillOpacity="0.05" stroke="#ffd23f" strokeOpacity="0.45" strokeDasharray="4 5" />
-        {/* storm cell moving NE */}
-        <g>
-          <animateTransform attributeName="transform" type="translate" from="-40 60" to="150 -110" dur="14s" repeatCount="indefinite" />
-          <circle cx="120" cy="300" r="70" fill="url(#storm)" />
-          <circle cx="120" cy="300" r="34" fill="none" stroke="#dc3c3d" strokeWidth="1.5" />
-          <text x="120" y="304" textAnchor="middle" fill="#ffd23f" fontSize="10" fontWeight="700" letterSpacing="0.06em">
-            38 km/h NE
-          </text>
-          {[[-20, -12], [18, 10], [5, -30], [-8, 22], [30, -18]].map(([dx, dy], i) => (
-            <path key={i} d={`M${123 + dx} ${288 + dy} l-5 9 h5 l-4 9`} stroke="#fff6c8" strokeWidth="1.6" fill="none" opacity="0">
-              <animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.05;0.15;1" dur={`${1.7 + i * 0.37}s`} begin={`${i * 0.5}s`} repeatCount="indefinite" />
-            </path>
-          ))}
+        <rect width={W} height={H} fill="url(#grid)" />
+        <g style={{ transformOrigin: `${W / 2}px ${H / 2}px` }} className="animate-sweep">
+          <path d={`M${W / 2} ${H / 2} L ${W} ${H / 2} A ${W / 2} ${W / 2} 0 0 0 ${W - 44} ${H / 2 - 145} Z`} fill="url(#sweep)" />
         </g>
-        {villages.map(([x, y], i) => (
-          <circle key={i} cx={x} cy={y} r={3} fill={i % 5 === 1 ? "#f18a59" : i % 7 === 3 ? "#dc3c3d" : i % 4 === 0 ? "#fbb315" : "#4a5c72"} />
-        ))}
-        {/* radar sweep */}
-        <g style={{ transformOrigin: "260px 208px" }} className="animate-sweep">
-          <path d="M260 208 L 520 208 A 260 260 0 0 0 476 63 Z" fill="url(#sweep)" />
-        </g>
-        <circle cx="260" cy="208" r="120" fill="none" stroke="#1f2b39" />
-        <circle cx="260" cy="208" r="200" fill="none" stroke="#1a2430" />
-        {/* Basamma's village */}
-        <g>
-          <circle cx="250" cy="180" r="7" fill="#f18a59" stroke="#0b1016" strokeWidth="2" />
-          <circle cx="250" cy="180" r="7" fill="none" stroke="#f18a59" strokeWidth="2">
-            <animate attributeName="r" values="7;22" dur="1.4s" repeatCount="indefinite" />
-            <animate attributeName="opacity" values="0.9;0" dur="1.4s" repeatCount="indefinite" />
-          </circle>
-          <line x1="250" y1="180" x2="280" y2="196" stroke="#0aac23" strokeWidth="1.5" strokeDasharray="3 3" />
-          <rect x="277" y="193" width="9" height="9" fill="#0aac23" rx="2" />
-        </g>
+        <circle cx={W / 2} cy={H / 2} r="120" fill="none" stroke="#1f2b39" />
+        <circle cx={W / 2} cy={H / 2} r="200" fill="none" stroke="#1a2430" />
+
+        {/* real villages, coloured by their live threat level */}
+        {pts.map((p) => {
+          const code = levelOf.get(p.id) ?? 0;
+          return <circle key={p.id} cx={p.x} cy={p.y} r={code ? 2.6 : 1.4} fill={colorFor(code)} opacity={code ? 0.95 : 0.7} />;
+        })}
+
+        {/* real storm cells */}
+        {proj &&
+          cells.map((c) => {
+            const x = proj.x(c.lon);
+            const y = proj.y(c.lat);
+            const r = Math.max(10, (c.radius_km / 111) * proj.k);
+            const h = (c.heading * Math.PI) / 180;
+            return (
+              <g key={c.id}>
+                <circle cx={x} cy={y} r={r * 1.7} fill="url(#storm)" />
+                <circle cx={x} cy={y} r={r} fill="none" stroke="#dc3c3d" strokeWidth="1.5" />
+                <line x1={x} y1={y} x2={x + Math.sin(h) * (r + 26)} y2={y - Math.cos(h) * (r + 26)} stroke="#ffd23f" strokeWidth="1.5" strokeDasharray="3 3" />
+                <text x={x} y={y + 3} textAnchor="middle" fill="#ffd23f" fontSize="10" fontWeight="700" letterSpacing="0.04em">
+                  {Math.round(c.speed_kmh)} km/h {compass(c.heading)}
+                </text>
+              </g>
+            );
+          })}
+
+        {/* real lightning strikes */}
+        {proj && (snap?.strikes ?? []).slice(0, 60).map((s) => <circle key={s.id} cx={proj.x(s.lon)} cy={proj.y(s.lat)} r={2.2} fill="#ffd23f" />)}
       </svg>
 
-      {/* phone card */}
-      <div className="absolute right-[5%] top-[8%] w-[46%] max-w-[230px] rounded-2xl border border-line-2 bg-[#121a24]/95 p-3 shadow-2xl backdrop-blur animate-ring-shake [animation-duration:1.2s] [animation-iteration-count:3]">
-        <div className="flex items-center gap-2">
-          <span className="grid size-7 place-items-center rounded-full bg-good text-white">📞</span>
-          <div className="leading-tight">
-            <div className="text-[11px] font-semibold">Minchu ⚡ 1077</div>
-            <div className="text-[10px] text-faint">calling Basamma · keypad phone</div>
-          </div>
-        </div>
-        <p className="mt-2 font-kn text-[12px] leading-relaxed text-[#e9eef5]">ಮಿಂಚು ಎಚ್ಚರಿಕೆ! ಸುಮಾರು 25 ನಿಮಿಷದಲ್ಲಿ ನಿಮ್ಮ ಊರಿಗೆ ಗುಡುಗು-ಮಿಂಚು ಬರಲಿದೆ. ಹತ್ತಿರದ ಪಕ್ಕಾ ಕಟ್ಟಡಕ್ಕೆ ಹೋಗಿ: ಸರ್ಕಾರಿ ಆಸ್ಪತ್ರೆ ಜವಳಗೇರಾ, 350 ಮೀಟರ್…</p>
-        <div className="mt-2 grid grid-cols-2 gap-1.5 text-center text-[10px] font-semibold">
-          <span className="rounded-md bg-[#0aac23]/20 py-1 text-[#7ff08f]">1 · ಸುರಕ್ಷಿತ</span>
-          <span className="rounded-md bg-[#e76624]/20 py-1 text-[#ffb08a]">2 · ಸಹಾಯ</span>
-        </div>
+      <div className="absolute left-[5%] top-[6%] flex items-center gap-2 rounded-xl border border-line bg-[#121a24]/90 px-3 py-2 text-[11px] backdrop-blur">
+        {mode === "sim" ? (
+          <span className="rounded bg-bolt px-1.5 py-0.5 text-[10px] font-extrabold tracking-wider text-bolt-ink">DRILL</span>
+        ) : (
+          <span className={`size-2 rounded-full ${connected ? "bg-good" : "bg-faint"}`} />
+        )}
+        <span className="text-muted">
+          {!connected || !snap ? "Connecting to the live engine…" : mode === "sim" ? "Simulated storm" : `Live · updated ${snap.live?.updated_at ? hm(snap.live.updated_at) : "…"}`}
+        </span>
       </div>
 
-      <div className="absolute bottom-[6%] left-[5%] rounded-xl border border-line bg-[#121a24]/90 px-3 py-2 text-[11px] backdrop-blur">
-        <div className="flex items-center gap-2">
-          <span className="size-2 rounded-full bg-good" />
-          <span className="text-muted">Basamma pressed</span>
-          <b className="text-text">1 · safe</b>
-          <span className="text-faint">· 1m 42s</span>
+      {connected && snap && cells.length === 0 && mode !== "sim" && (
+        <div className="absolute bottom-[6%] left-[5%] right-[5%] rounded-xl border border-line bg-[#121a24]/90 px-3 py-2 text-center text-[12px] text-muted backdrop-blur">
+          <b className="text-text">No thunderstorm detected</b> over Raichur, Yadgir and Koppal right now.
         </div>
-      </div>
+      )}
     </div>
   );
 }

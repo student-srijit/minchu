@@ -12,12 +12,34 @@ function adminToken(): string | null {
   }
 }
 
+const ADMIN_EVENT = "minchu-admin-change";
+
+export function hasAdminToken(): boolean {
+  return !!adminToken();
+}
+
 export function setAdminToken(token: string) {
   try {
-    window.localStorage.setItem(TOKEN_KEY, token);
+    if (token) window.localStorage.setItem(TOKEN_KEY, token);
+    else window.localStorage.removeItem(TOKEN_KEY);
   } catch {
     /* storage unavailable */
   }
+  window.dispatchEvent(new Event(ADMIN_EVENT));
+}
+
+export function clearAdminToken() {
+  setAdminToken("");
+}
+
+/** Lets components react when the operator token is saved or removed (this tab or another). */
+export function subscribeAdmin(cb: () => void) {
+  window.addEventListener(ADMIN_EVENT, cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    window.removeEventListener(ADMIN_EVENT, cb);
+    window.removeEventListener("storage", cb);
+  };
 }
 
 export class ApiError extends Error {

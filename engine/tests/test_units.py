@@ -109,3 +109,85 @@ def test_twilio_signature_roundtrip(monkeypatch):
 def test_twiml_has_gather_and_escapes():
     xml = twilio.alert_twiml("A & B <x>", "kn", None, "https://h/twilio/gather/1", "https://h/twilio/voice/1?repeat=1")
     assert "<Gather" in xml and "kn-IN" in xml and "&amp;" in xml and "&lt;x&gt;" in xml
+
+
+# ----------------------------------------------------------------- MET Norway fallback
+
+
+def _metno_sample(symbol_1h="clearsky_day", symbol_6h="clearsky_day", wind=5.0, wind_from=270.0, p_thunder=None):
+    d1 = {"precipitation_amount": 0.4}
+    if p_thunder is not None:
+        d1["probability_of_thunder"] = p_thunder
+    return {
+        "properties": {
+            "timeseries": [
+                {
+                    "time": "2026-11-29T11:00:00Z",
+                    "data": {
+                        "instant": {"details": {"air_temperature": 29.0, "relative_humidity": 60.0, "wind_speed": wind, "wind_from_direction": wind_from}},
+                        "next_1_hours": {"summary": {"symbol_code": symbol_1h}, "details": d1},
+                        "next_6_hours": {"summary": {"symbol_code": symbol_6h}, "details": {}},
+                    },
+                }
+            ]
+        }
+    }
+
+
+def test_metno_parse_and_risk_mapping():
+    from minchu.weather import metno_risk, parse_metno
+
+    obs = parse_metno(_metno_sample("heavyrainandthunder", wind=10.0, wind_from=270))
+    assert obs["symbol_1h"] == "heavyrainandthunder" and obs["wind_kmh"] == 36.0 and obs["temp_c"] == 29.0
+    assert parse_metno({"properties": {"timeseries": []}}) is None and parse_metno({}) is None
+    assert metno_risk("heavyrainandthunder", None, None) >= 0.9
+    assert metno_risk("lightrainshowersandthunder_day", None, None) >= 0.5  # becomes a storm cell
+    assert metno_risk("clearsky_day", "rainandthunder", None) < 0.5  # thunder only in the 6 h outlook: potential, not a cell
+    assert metno_risk("clearsky_day", "clearsky_day", None) == 0.0
+    assert metno_risk("cloudy", None, 80) >= 0.5  # probability field, when MET provides it
+
+
+def test_live_weather_falls_back_to_metno_when_open_meteo_is_rate_limited(monkeypatch):
+    import asyncio
+    from datetime import datetime
+
+    import httpx
+
+    from minchu import weather
+    from minchu.weather import LiveWeather
+
+    async def rate_limited(self, now):
+        raise httpx.HTTPStatusError("429 Too Many Requests", request=httpx.Request("GET", "https://api.open-meteo.com"), response=httpx.Response(429))
+
+    async def fake_point(client, lat, lon):
+        stormy = 15.2 <= lat <= 15.8 and 76.0 <= lon <= 76.6  # a thunderstorm over the south-west corner
+        return weather.parse_metno(_metno_sample("heavyrainandthunder" if stormy else "partlycloudy_day", wind=8.0, wind_from=250.0))
+
+    monkeypatch.setattr(LiveWeather, "_refresh_open_meteo", rate_limited)
+    monkeypatch.setattr(weather, "metno_point", fake_point)
+    lw = LiveWeather((15.0, 16.2, 75.8, 77.0), step=0.25)
+    asyncio.get_event_loop_policy().new_event_loop().run_until_complete(lw.refresh(datetime(2026, 11, 29, 17, 0)))
+    assert lw.source == "met.no"
+    assert lw.cells, "the thunderstorm in the fallback feed should become a cell"
+    c = lw.cells[0]
+    assert 15.0 <= c.lat <= 16.2 and 75.8 <= c.lon <= 77.0 and c.speed_kmh >= 5 and c.source == "live"
+
+
+def test_live_weather_prefers_open_meteo_when_it_works(monkeypatch):
+    import asyncio
+    from datetime import datetime
+
+    from minchu import weather
+    from minchu.weather import LiveWeather
+
+    async def ok(self, now):
+        self.updated_at = now
+
+    async def must_not_call(client, lat, lon):
+        raise AssertionError("MET Norway must not be used while Open-Meteo works")
+
+    monkeypatch.setattr(LiveWeather, "_refresh_open_meteo", ok)
+    monkeypatch.setattr(weather, "metno_point", must_not_call)
+    lw = LiveWeather((15.0, 16.2, 75.8, 77.0), step=0.25)
+    asyncio.get_event_loop_policy().new_event_loop().run_until_complete(lw.refresh(datetime(2026, 11, 29, 17, 0)))
+    assert lw.source == "open-meteo"

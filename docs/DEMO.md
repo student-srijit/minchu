@@ -1,14 +1,15 @@
 # Demo script (4 minutes)
 
-**Setup before judges arrive** (5 min):
+**Setup before judges arrive** (10 min). Everything here is live: real weather, real registrations.
 
-- [ ] Laptop: `.\dev.ps1`. Big screen on **/dashboard**, second tab on **/reports**.
-- [ ] Judge phone: scan the **Basamma** QR on **/join** (same Wi-Fi), or open `http://<laptop-ip>:3000/phone`. Tap **Switch on**, then put it **face up on the judges' table**.
-- [ ] Spare phone or tablet: open **/beacon/view?id=BCN-DEMO** full-screen and tap **Enable siren**. This is the village beacon.
-- [ ] Optional: the ESP32 beacon on the table, already flashed with `BCN-DEMO`.
-- [ ] Optional: with Twilio set up and `MINCHU_DEMO_PHONE` = a judge's verified number, their **real SIM** rings.
-- [ ] Press the reset button on the dashboard so the map is clean. Speed 12×.
-- [ ] Backup: a screen recording of a full run, in case the Wi-Fi dies.
+- [ ] Add `TELEGRAM_BOT_TOKEN` in Render (free, @BotFather) so judges can register themselves. Open the website's **/join** page: it shows the bot's QR.
+- [ ] Website **/dashboard** on the big screen. Under **Settings**, enter the operator token (Render, `minchu-engine`, Environment, `MINCHU_ADMIN_TOKEN`) so the **Drill** controls appear. Second tab on **/reports**.
+- [ ] Open `https://minchu-engine.onrender.com/api/health` a minute early so the free server is awake.
+- [ ] Judge phones: scan the QR on **/join**, pick a village (for example Jawalagera) and a language. They are now real registered people; they appear under **People**.
+- [ ] Your phone: the Android app (QR in the README), signed in as a volunteer in the same village.
+- [ ] Spare phone or tablet: **/beacon/view?id=BCN-...** (pick one from **/beacon**) full-screen, tap **Enable siren**.
+- [ ] Optional: with Twilio and a verified number in `MINCHU_DEMO_PHONE`, a judge's real SIM rings.
+- [ ] Backup: a screen recording of a full drill, in case the Wi-Fi dies.
 
 ---
 
@@ -21,17 +22,19 @@
 > "So we didn't build a better forecast. We built the **last mile**."
 
 ### 1:00 — Live demo (2 min)
-1. **Start storm.** "This is a squall line forming south-west of Sindhanur, moving north-east at 38 km/h. Every dot is one of **1,490 real villages** from OpenStreetMap; half have a named school, clinic or hall within walking distance, and the call names it."
-2. Point at the **yellow cones**: "That's where each storm will be in the next hour. Every village gets an ETA."
-3. Villages turn **amber**: "Watch: only the village volunteer and the beacon. We don't call farmers for storms that might not come, or they'll stop answering."
-4. **The judge's phone rings.** "Please answer it." *(It speaks Kannada: lightning in ~25 minutes, go to Government Hospital Jawalagera, 350 m south-east.)* "Press 1." On screen: **✅ Basamma confirmed safe**.
-5. **Beacon** turns orange, then red with the siren: "For people with no phone at all: labourers, children."
-6. Show the **check-on list**: "Not everyone answers. After three tries, the village volunteer gets a list of exactly who to go and check. Here's someone who pressed **2**: help is on the way."
-7. Click a village: **Preview call**, switching between ಕನ್ನಡ / हिंदी / తెలుగు. "Every message names *that village's* shelter."
-8. **Situation brief**: "One click, and the taluk officer gets the priority actions, written by Claude from live data."
+1. **The real dashboard.** "This is live: real weather over Raichur, Yadgir and Koppal, and **1,490 real villages** from OpenStreetMap. Right now there is no thunderstorm, and we say so honestly. Nothing here is pre-recorded."
+2. **Real people.** Open **People**: "These judges registered themselves thirty seconds ago from a QR code. They are real records, not demo data."
+3. **Run a drill.** Press **Drill** (operator token). "No real storm today, so we rehearse one, over the real registered people. Every message says **DRILL**: nobody can mistake it for a real warning." A squall line forms south-west of Sindhanur.
+4. Point at the **yellow cones**: "That's where each storm will be in the next hour. Every village gets an ETA."
+5. Villages turn **amber**: "Only the village volunteer and the beacon at first. We don't call farmers for storms that might not come."
+6. **The judges' phones buzz** (Telegram, or the app): a Kannada voice note, "DRILL... go to Government Hospital Jawalagera, 350 m south-east", with **I'm safe / Need help** buttons. "Please tap one." On screen: **confirmed safe**.
+7. **Beacon** turns orange, then red with the siren: "For people with no phone at all."
+8. **Check-on list**: "Not everyone answers. After three tries the volunteer gets a list of who to check on, and anyone who pressed **Need help** is at the top."
+9. Click a village: **Preview call**, switching between ಕನ್ನಡ / हिंदी / తెలుగు. "Every message names *that village's* shelter."
+10. **Situation brief** (with an Anthropic key set): the taluk officer gets the priority actions, written from live data.
 
 ### 3:00 — Close (40 s)
-- Speed to 48× → **All clear** calls → open **/reports**: "An automatic post-storm report: who we reached, who still needs a visit."
+- Speed up the drill → **All clear** messages → open **/reports**: "An automatic post-storm report: who we reached, who still needs a visit."
 - "It costs paise per alert, runs on free services, and works on any phone. **The warning that reaches the field.**"
 
 ---
@@ -39,7 +42,7 @@
 ### If something breaks
 | Problem | Fallback |
 |---|---|
-| Phone doesn't ring | Use the laptop's **/phone** tab; the flow is identical |
-| No internet | Everything runs offline except map tiles, live weather and gTTS. Calls still show their text |
-| Engine crashed | `.\dev.ps1` again (about 5 s). State resets cleanly |
+| A judge's phone gets nothing | Check **People** shows them and that the Telegram bot token is set; the dashboard's **Check-on list** still shows them as pending |
+| No internet at the venue | The Android app keeps working offline (saved status, safety guide, queued "I'm safe"); the live dashboard needs the internet |
+| Server asleep or slow | Open `/api/health` and wait about a minute; the free tier wakes up on the first request |
 | Twilio trial message plays first | Mention "trial account". The keypad still works after it |

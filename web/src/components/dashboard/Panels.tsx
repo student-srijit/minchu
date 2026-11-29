@@ -74,7 +74,7 @@ export function BriefCard() {
           <ReactMarkdown>{brief.brief}</ReactMarkdown>
         </div>
       ) : (
-        <p className="text-xs leading-relaxed text-faint">{cells || alerted ? "Generate a brief for the taluk officer: where the storms are, who has not confirmed safe, what to do next." : "Start a storm scenario or go live to brief the officer."}</p>
+        <p className="text-xs leading-relaxed text-faint">{cells || alerted ? "Generate a brief for the taluk officer: where the storms are, who has not confirmed safe, what to do next." : "A brief can be written once a thunderstorm is being tracked or people have been alerted."}</p>
       )}
     </Panel>
   );
@@ -93,6 +93,7 @@ export function EventFeed({ onSelect }: { onSelect: (id: number) => void }) {
   const events = useEngine((s) => s.events);
   const [filter, setFilter] = useState<"all" | "critical">("all");
   const shown = useMemo(() => (filter === "all" ? events : events.filter((e) => e.severity === "critical" || e.severity === "high")), [events, filter]);
+  const mode = useEngine((s) => s.snapshot?.mode);
   return (
     <div className="flex h-full flex-col">
       <div className="flex gap-1 px-3 pt-2">
@@ -103,7 +104,7 @@ export function EventFeed({ onSelect }: { onSelect: (id: number) => void }) {
         ))}
       </div>
       <ol className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2">
-        {shown.length === 0 && <Empty icon={<CloudLightning className="size-6" />} title="Quiet skies">Events appear here as storms are detected and people respond.</Empty>}
+        {shown.length === 0 && <Empty icon={<CloudLightning className="size-6" />} title={mode === "sim" ? "Drill is idle" : "Quiet skies"}>{mode === "sim" ? "Events appear here once a drill is started." : "No thunderstorm detected right now. Events appear here when one is, and as people respond."}</Empty>}
         {shown.map((e: EventT, i) => (
           <li
             key={`${e.ts}-${i}`}
@@ -130,7 +131,7 @@ export function AtRiskList({ onSelect }: { onSelect: (id: number) => void }) {
         .slice(0, 120),
     [levels],
   );
-  if (!rows.length) return <Empty icon={<CheckCircle2 className="size-6" />} title="No village under threat" />;
+  if (!rows.length) return <Empty icon={<CheckCircle2 className="size-6" />} title="No village under threat">Villages appear here when a real thunderstorm is forecast to reach them.</Empty>;
   return (
     <ul className="h-full divide-y divide-line overflow-y-auto">
       {rows.map(([id, code, eta]) => {
@@ -170,7 +171,7 @@ export function CheckonList({ onSelect }: { onSelect: (id: number) => void }) {
     setData((d) => (d ? { ...d, items: d.items.filter((x) => !(x.person.id === it.person.id && x.alert_id === it.alert_id) || outcome === "help") } : d));
   }
   if (!data) return <Empty title="Loading…" />;
-  if (!data.items.length) return <Empty icon={<CheckCircle2 className="size-6" />} title="Everyone alerted is accounted for" />;
+  if (!data.items.length) return <Empty icon={<CheckCircle2 className="size-6" />} title="Nobody to check on">People who were alerted and have not confirmed safe appear here, with anyone who asked for help at the top.</Empty>;
   return (
     <div className="flex h-full flex-col">
       <div className="flex gap-2 px-3 py-2 text-[11px]">
@@ -217,7 +218,7 @@ export function WeatherStrip() {
           </div>
         </div>
       ))}
-      <div className="shrink-0 self-center px-1 text-[10px] text-faint">Live · Open-Meteo</div>
+      <div className="shrink-0 self-center px-1 text-[10px] text-faint">Live weather model data</div>
     </div>
   );
 }

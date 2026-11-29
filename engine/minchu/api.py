@@ -51,7 +51,7 @@ footer{margin-top:22px;font-size:12.5px;color:#5f6f84}
 <p>The lightning warning that reaches the field. This address is the Minchu <b>engine</b>, the backend that the website and the Android app talk to. Most people want the website.</p>
 <span class="ok"><i></i>Running &middot; __MODE__ mode &middot; __VILLAGES__ villages</span>
 <ul>
-<li><a href="https://minchu-web.onrender.com">Open the Minchu website<small>Live storm map, phone simulator, village beacons</small></a></li>
+<li><a href="https://minchu-web.onrender.com">Open the Minchu website<small>Live storm map, village beacons, alerts</small></a></li>
 <li><a href="https://github.com/student-srijit/minchu/releases/latest/download/MinchuMitra.apk">Download the Android app<small>Minchu Mitra (APK, 29 MB, Android 7+)</small></a></li>
 <li><a href="/api/health">Health check<small>/api/health</small></a></li>
 <li><a href="/docs">API reference<small>/docs, interactive</small></a></li>
@@ -77,6 +77,10 @@ def health() -> dict:
 def config() -> dict:
     return {
         "mode": core.mode,
+        # sim mode is a DRILL: a rehearsal with a simulated storm. Live mode uses real weather only.
+        "drill": core.mode == "sim",
+        # True only when fake demo/synthetic people were seeded (development); never in a live deployment.
+        "demo_data": settings.seed_demo,
         "speed": core.clock.speed,
         "scenarios": [s.to_dict() for s in SCENARIOS.values()],
         "integrations": settings.integrations(),
@@ -223,7 +227,7 @@ def people(
             stmt = stmt.where(Person.is_synthetic.is_(False))
         if q:
             like = f"%{q}%"
-            stmt = stmt.where(or_(Person.name.ilike(like), Person.name_kn.ilike(like), Person.phone.ilike(like)))
+            stmt = stmt.where(or_(Person.name.ilike(like), Person.name_kn.ilike(like)))  # not by phone: keeps numbers unsearchable
         total = s.scalar(select(func.count()).select_from(stmt.subquery()))
         rows = list(s.scalars(stmt.order_by(Person.is_synthetic, Person.id.desc()).offset(offset).limit(limit)))
         out = []
@@ -719,7 +723,7 @@ async def storm_report(sid: int) -> dict:
         return st.to_dict()
 
 
-@router.post("/api/brief")
+@router.post("/api/brief", dependencies=[Depends(require_admin)])
 async def brief() -> dict:
     data = core.situation_data()
     text = await ai.situation_brief(data)
@@ -774,9 +778,9 @@ class TestAlertIn(BaseModel):
     eta: float = 20
 
 
-@router.post("/api/test-alert")
+@router.post("/api/test-alert", dependencies=[Depends(require_admin)])
 async def test_alert(body: TestAlertIn) -> dict:
-    """Send a one-off test alert to one (non-synthetic) person, e.g. the demo phone."""
+    """Send a one-off, clearly labelled TEST alert to one real person. Operator only (admin token)."""
     with session_scope() as s:
         p = s.get(Person, body.person_id)
         if not p:
@@ -798,9 +802,9 @@ async def test_alert(body: TestAlertIn) -> dict:
     with session_scope() as s:
         p = s.get(Person, body.person_id)
         a = s.get(Alert, aid)
-        a.message_kn, a.message_en = texts["kn"].text, texts["en"].text
+        a.message_kn, a.message_en = messages.test_text(texts["kn"].text, "kn"), messages.test_text(texts["en"].text, "en")
         for channel, provider in core._routes(p, "alert"):
-            d = D(alert_id=aid, person_id=p.id, village_id=vid, kind="alert", channel=channel, provider=provider, status="queued", language=lang, text=texts[lang].text, created_at=now, updated_at=now)
+            d = D(alert_id=aid, person_id=p.id, village_id=vid, kind="alert", channel=channel, provider=provider, status="queued", language=lang, text=messages.test_text(texts[lang].text, lang), created_at=now, updated_at=now)
             s.add(d)
             s.flush()
             created.append(d.id)

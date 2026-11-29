@@ -4,12 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { ChartColumn, FileText, LayoutDashboard, Phone, QrCode, RadioTower, Settings, Users, Zap, MapPinned } from "lucide-react";
+import { useConfig } from "@/lib/config";
 import { useEngine } from "@/lib/store";
 import { cx } from "@/lib/format";
 
-const NAV = [
+const NAV: { href: string; label: string; icon: typeof Phone; demoOnly?: boolean }[] = [
   { href: "/dashboard", label: "Command centre", icon: LayoutDashboard },
-  { href: "/phone", label: "Phone simulator", icon: Phone },
+  { href: "/phone", label: "Phone simulator", icon: Phone, demoOnly: true },
   { href: "/beacon", label: "Village beacons", icon: RadioTower },
   { href: "/villages", label: "Villages", icon: MapPinned },
   { href: "/people", label: "People", icon: Users },
@@ -49,6 +50,9 @@ export function ConnectionDot() {
 
 export default function AppShell({ children, full = false }: { children: ReactNode; full?: boolean }) {
   const path = usePathname();
+  const config = useConfig();
+  // the phone simulator needs fake demo people, which a live deployment never has
+  const nav = NAV.filter((n) => !n.demoOnly || config?.demo_data);
   return (
     <div className="flex min-h-dvh">
       <aside className="sticky top-0 hidden h-dvh w-[212px] shrink-0 flex-col border-r border-line bg-[#0c1117] px-3 py-4 lg:flex">
@@ -56,7 +60,7 @@ export default function AppShell({ children, full = false }: { children: ReactNo
           <Logo />
         </div>
         <nav className="mt-7 flex flex-col gap-0.5">
-          {NAV.map(({ href, label, icon: Icon }) => {
+          {nav.map(({ href, label, icon: Icon }) => {
             const active = path === href || (href !== "/" && path.startsWith(href));
             return (
               <Link
@@ -75,7 +79,7 @@ export default function AppShell({ children, full = false }: { children: ReactNo
         </nav>
         <div className="mt-auto space-y-2 px-1.5">
           <ConnectionDot />
-          <p className="text-[10px] leading-relaxed text-faint">Village data © OpenStreetMap contributors. Weather: Open-Meteo.</p>
+          <p className="text-[10px] leading-relaxed text-faint">Village data © OpenStreetMap contributors. Weather: Open-Meteo, MET Norway.</p>
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -84,7 +88,7 @@ export default function AppShell({ children, full = false }: { children: ReactNo
           <ConnectionDot />
         </div>
         <nav className="flex gap-1 overflow-x-auto border-b border-line px-2 py-1.5 lg:hidden">
-          {NAV.map(({ href, label }) => (
+          {nav.map(({ href, label }) => (
             <Link key={href} href={href} className={cx("shrink-0 rounded-md px-2.5 py-1.5 text-xs", path.startsWith(href) ? "bg-panel-3 text-text" : "text-muted")}>
               {label}
             </Link>

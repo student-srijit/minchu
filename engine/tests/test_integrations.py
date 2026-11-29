@@ -275,3 +275,22 @@ def test_root_serves_a_landing_page_instead_of_not_found(tmp_path):
         assert "__MODE__" not in r.text and "__VILLAGES__" not in r.text  # placeholders were filled in
         assert client.get("/api/health").json()["ok"] is True  # the API itself is unaffected
         assert client.get("/docs").status_code == 200
+
+
+def test_test_alert_is_admin_only_and_labelled_as_a_test(monkeypatch):
+    """A public visitor must not be able to push a real-looking warning to a registered person."""
+    from minchu import messages
+    from minchu.main import create_app
+
+    monkeypatch.setattr(settings, "admin_token", "s3cret")
+    with TestClient(create_app()) as client:
+        p = client.post("/api/people", json={"name": "Test Person", "village_id": 5, "phone": "9876500001", "channels": ["voice"], "language": "en"}).json()
+        body = {"person_id": p["id"], "level": "warning", "eta": 20}
+        assert client.post("/api/test-alert", json=body).status_code == 401  # no token
+        assert client.post("/api/test-alert", json=body, headers={"X-Minchu-Token": "wrong"}).status_code == 401
+        ok = client.post("/api/test-alert", json=body, headers={"X-Minchu-Token": "s3cret"})
+        assert ok.status_code == 200
+        with session_scope() as s:
+            texts = [d.text for d in s.scalars(select(Delivery).where(Delivery.id.in_(ok.json()["deliveries"])))]
+        assert texts and all(t.startswith(messages.TEST_PREFIX["en"]) for t in texts)
+        assert client.post("/api/brief", json={}).status_code == 401  # the AI brief spends credits: admin only

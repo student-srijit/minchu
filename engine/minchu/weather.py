@@ -1,4 +1,6 @@
-"""Live mode: thunderstorm detection from Open-Meteo (free, no API key).
+"""Live mode: thunderstorm detection from Open-Meteo (free, no API key), with MET Norway
+(also free, no key) as an automatic fallback when Open-Meteo refuses us (HTTP 429 on shared
+cloud IPs) or is down.
 
 Pulls current weather over a grid covering the pilot region, scores each grid
 point for lightning risk (thunderstorm weather codes 95/96/99, CAPE,
@@ -12,7 +14,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-from datetime import datetime
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 
 import httpx
 import numpy as np
@@ -25,6 +28,14 @@ log = logging.getLogger("minchu.weather")
 OPEN_METEO = "https://api.open-meteo.com/v1/forecast"
 UA = {"User-Agent": "minchu/1.0 (lightning early warning)"}
 THUNDER_CODES = {95: 0.85, 96: 0.95, 99: 1.0}
+
+METNO = "https://api.met.no/weatherapi/locationforecast/2.0/complete"
+# MET Norway terms require an identifying User-Agent with contact information (a website is accepted).
+METNO_UA = {"User-Agent": "MinchuLightningWarning/1.0 github.com/student-srijit/minchu"}
+# MET gives no CAPE and no pressure-level wind, so steering wind is approximated from the surface wind.
+METNO_STEERING_FACTOR = 1.5
+# (lat, lon) -> {"expires": datetime, "modified": str | None, "obs": dict}; honours the API Expires header
+_metno_cache: dict[tuple[float, float], dict] = {}
 
 
 def risk_score(code: float | None, cape: float | None, precip: float | None) -> float:
@@ -44,6 +55,67 @@ def risk_score(code: float | None, cape: float | None, precip: float | None) -> 
     if (precip or 0) >= 2.0 and cape >= 500:
         s = min(1.0, s + 0.15)
     return round(s, 3)
+
+
+def metno_risk(symbol_1h: str | None, symbol_6h: str | None, p_thunder: float | None) -> float:
+    """0..1 lightning risk from MET Norway fields. A thunder symbol for the coming hour is an active
+    thunderstorm (cell-forming); a thunder symbol only in the 6 h outlook is a potential (below the cell threshold)."""
+    s = 0.0
+    sym = (symbol_1h or "").lower()
+    if "thunder" in sym:
+        s = 0.95 if "heavy" in sym else 0.85
+    elif "thunder" in (symbol_6h or "").lower():
+        s = 0.35
+    if p_thunder is not None:  # present in some MET products, as a percentage
+        s = max(s, min(0.9, float(p_thunder) / 100.0 * 0.9))
+    return round(s, 3)
+
+
+def parse_metno(data: dict) -> dict | None:
+    """Reduce a locationforecast/complete response to what the engine needs (the first, i.e. current, hour)."""
+    try:
+        t0 = data["properties"]["timeseries"][0]
+        inst = t0["data"]["instant"]["details"]
+    except (KeyError, IndexError, TypeError):
+        return None
+    n1 = t0["data"].get("next_1_hours", {})
+    n6 = t0["data"].get("next_6_hours", {})
+    speed_ms = inst.get("wind_speed") or 0.0
+    return {
+        "time": t0.get("time"),
+        "symbol_1h": (n1.get("summary") or {}).get("symbol_code"),
+        "symbol_6h": (n6.get("summary") or {}).get("symbol_code"),
+        "p_thunder": (n1.get("details") or {}).get("probability_of_thunder"),
+        "precip_mm": (n1.get("details") or {}).get("precipitation_amount"),
+        "temp_c": inst.get("air_temperature"),
+        "humidity": inst.get("relative_humidity"),
+        "wind_kmh": round(speed_ms * 3.6, 1),
+        "wind_from": inst.get("wind_from_direction") or 0.0,
+    }
+
+
+async def metno_point(client: httpx.AsyncClient, lat: float, lon: float) -> dict | None:
+    """One point from MET Norway, cached until the API's own Expires time (it asks clients to do this)."""
+    key = (round(lat, 4), round(lon, 4))
+    now = datetime.now(timezone.utc)
+    hit = _metno_cache.get(key)
+    if hit and hit["expires"] > now:
+        return hit["obs"]
+    headers = {"If-Modified-Since": hit["modified"]} if hit and hit.get("modified") else {}
+    r = await client.get(METNO, params={"lat": f"{key[0]:.4f}", "lon": f"{key[1]:.4f}"}, headers=headers)
+    if r.status_code == 304 and hit:
+        obs = hit["obs"]
+    else:
+        r.raise_for_status()
+        obs = parse_metno(r.json())
+        if obs is None:
+            return None
+    try:
+        expires = parsedate_to_datetime(r.headers["Expires"])
+    except (KeyError, TypeError, ValueError):
+        expires = now  # no usable header: do not cache
+    _metno_cache[key] = {"expires": expires, "modified": r.headers.get("Last-Modified") or (hit or {}).get("modified"), "obs": obs}
+    return obs
 
 
 def detect_cells(grid: RiskGrid, wind_u: np.ndarray, wind_v: np.ndarray, threshold: float = 0.5) -> list[Cell]:
@@ -101,8 +173,53 @@ class LiveWeather:
         self.updated_at: datetime | None = None
         self.last_error: str = ""
         self.points: int = self.grid.values.size
+        self.source: str = ""  # "open-meteo" or "met.no": which feed produced the current picture
 
     async def refresh(self, now: datetime) -> None:
+        """Open-Meteo first (it has CAPE and 700 hPa wind); MET Norway if it refuses or is down."""
+        try:
+            await self._refresh_open_meteo(now)
+            self.source = "open-meteo"
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            log.warning("Open-Meteo unavailable (%s); falling back to MET Norway", exc)
+            await self._refresh_metno(now)
+            self.source = "met.no"
+
+    async def _refresh_metno(self, now: datetime) -> None:
+        rows, cols = self.grid.values.shape
+        risk = np.zeros((rows, cols))
+        wu = np.zeros((rows, cols))
+        wv = np.zeros((rows, cols))
+        coarse: dict[tuple[int, int], dict | None] = {}
+        failed = 0
+        async with httpx.AsyncClient(timeout=30, headers=METNO_UA) as client:
+            # every second grid point is enough for storm-scale features and halves the load on a free service
+            for i in range(0, rows, 2):
+                for j in range(0, cols, 2):
+                    try:
+                        obs = await metno_point(client, float(self.grid.lats[i]), float(self.grid.lons[j]))
+                    except httpx.HTTPError:
+                        obs, failed = None, failed + 1
+                    coarse[(i, j)] = obs
+                    await asyncio.sleep(0.05)
+        if coarse and failed > len(coarse) / 2:
+            raise RuntimeError(f"MET Norway failed for {failed} of {len(coarse)} points")
+        for i in range(rows):
+            for j in range(cols):
+                obs = coarse.get((i - i % 2, j - j % 2))
+                if not obs:
+                    continue
+                risk[i, j] = metno_risk(obs["symbol_1h"], obs["symbol_6h"], obs["p_thunder"])
+                spd = min(70.0, obs["wind_kmh"] * METNO_STEERING_FACTOR)
+                to = math.radians((obs["wind_from"] + 180) % 360)
+                wu[i, j], wv[i, j] = spd * math.sin(to), spd * math.cos(to)
+        self.grid.values = risk
+        self.cells = detect_cells(self.grid, wu, wv)
+        self.updated_at = now
+        self.last_error = ""
+        log.info("live weather refreshed from MET Norway: %d of %d points, %d cells", len(coarse) - failed, len(coarse), len(self.cells))
+
+    async def _refresh_open_meteo(self, now: datetime) -> None:
         lats, lons = [], []
         for la in self.grid.lats:
             for lo in self.grid.lons:
@@ -161,10 +278,14 @@ async def fetch_conditions(points: list[dict]) -> list[dict]:
         "wind_speed_unit": "kmh",
         "timezone": "Asia/Kolkata",
     }
-    async with httpx.AsyncClient(timeout=20, headers=UA) as client:
-        r = await client.get(OPEN_METEO, params=params)
-        r.raise_for_status()
-        data = r.json()
+    try:
+        async with httpx.AsyncClient(timeout=20, headers=UA) as client:
+            r = await client.get(OPEN_METEO, params=params)
+            r.raise_for_status()
+            data = r.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        log.warning("Open-Meteo conditions unavailable (%s); using MET Norway", exc)
+        return await _conditions_metno(points)
     if isinstance(data, dict):
         data = [data]
     out = []
@@ -187,4 +308,33 @@ async def fetch_conditions(points: list[dict]) -> list[dict]:
                 "time": cur.get("time"),
             }
         )
+    return out
+
+
+async def _conditions_metno(points: list[dict]) -> list[dict]:
+    """The dashboard weather strip from MET Norway (no CAPE or weather code, so those stay empty)."""
+    out = []
+    async with httpx.AsyncClient(timeout=20, headers=METNO_UA) as client:
+        for p in points:
+            obs = await metno_point(client, p["lat"], p["lon"])
+            if not obs:
+                continue
+            out.append(
+                {
+                    "name": p["name"],
+                    "name_kn": p.get("name_kn", ""),
+                    "lat": p["lat"],
+                    "lon": p["lon"],
+                    "temp_c": obs["temp_c"],
+                    "humidity": obs["humidity"],
+                    "weather_code": None,
+                    "cape": None,
+                    "wind_kmh": obs["wind_kmh"],
+                    "wind_dir": obs["wind_from"],
+                    "precip_mm": obs["precip_mm"],
+                    "risk": metno_risk(obs["symbol_1h"], obs["symbol_6h"], obs["p_thunder"]),
+                    "time": obs["time"],
+                }
+            )
+            await asyncio.sleep(0.05)
     return out

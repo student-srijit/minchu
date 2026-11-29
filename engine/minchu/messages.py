@@ -143,6 +143,33 @@ SMS_REPLY_HINT = {
 }
 
 
+# A drill (simulated storm) must never look like a real warning to a real person.
+DRILL_PREFIX = {
+    "kn": "ಅಭ್ಯಾಸ (ಡ್ರಿಲ್): ಇದು ನಿಜವಾದ ಮಿಂಚು ಅಲ್ಲ. ",
+    "hi": "अभ्यास (ड्रिल): यह असली बिजली नहीं है। ",
+    "te": "డ్రిల్ (సాధన): ఇది నిజమైన పిడుగు కాదు. ",
+    "en": "DRILL: this is a practice alert, not real lightning. ",
+}
+
+
+def drill_text(text: str, lang: str) -> str:
+    """Prefix an alert with the drill label in the recipient's language."""
+    return DRILL_PREFIX.get(lang, DRILL_PREFIX["en"]) + text
+
+
+TEST_PREFIX = {
+    "kn": "ಪರೀಕ್ಷೆ: ಇದು ಪರೀಕ್ಷಾ ಸಂದೇಶ, ನಿಜವಾದ ಎಚ್ಚರಿಕೆ ಅಲ್ಲ. ",
+    "hi": "परीक्षण: यह एक परीक्षण संदेश है, असली चेतावनी नहीं। ",
+    "te": "పరీక్ష: ఇది పరీక్ష సందేశం, నిజమైన హెచ్చరిక కాదు. ",
+    "en": "TEST: this is a test message, not a real warning. ",
+}
+
+
+def test_text(text: str, lang: str) -> str:
+    """Prefix an operator-triggered test alert so it can never be mistaken for a real warning."""
+    return TEST_PREFIX.get(lang, TEST_PREFIX["en"]) + text
+
+
 def direction_word(bearing: float, lang: str) -> str:
     words = DIRECTIONS.get(lang, DIRECTIONS["en"])
     return words[int(((bearing % 360) + 22.5) // 45) % 8]

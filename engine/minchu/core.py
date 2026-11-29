@@ -476,6 +476,7 @@ class Core:
                 people = [p for p in people if p.id in alerted]
             real_langs = {p.language for p in people if not p.is_synthetic}
         ai_texts = await self._ai_texts(vid, level, eta, texts, real_langs) if real_langs else {}
+        drill = self.mode == "sim"  # simulated storm: every message to a real person is labelled as a drill
 
         with session_scope() as s:
             a = s.get(Alert, alert_id)
@@ -483,11 +484,16 @@ class Core:
                 kn = ai_texts.get("kn")
                 a.message_kn = kn[0] if kn else texts["kn"].text
                 a.message_en = (kn[1] if kn else None) or texts["en"].text
+                if drill:
+                    a.message_kn = messages.drill_text(a.message_kn, "kn")
+                    a.message_en = messages.drill_text(a.message_en, "en")
                 a.ai_generated = bool(ai_texts)
             rows: list[Delivery] = []
             for p in people:
                 lang = p.language if p.language in texts else "kn"
                 text = ai_texts[lang][0] if lang in ai_texts else texts[lang].text
+                if drill:
+                    text = messages.drill_text(text, lang)
                 for channel, provider in self._routes(p, kind):
                     d = Delivery(
                         alert_id=alert_id,
@@ -921,9 +927,11 @@ class Core:
             vid, lang = p.village_id, p.language
         st = self.vstate.get(vid)
         if not st or st.current == "clear":
-            return (messages.render("all_clear", lang).text, lang)
-        level = "danger" if st.current == "danger" else "warning"
-        return (messages.render(level, lang, eta=st.eta, shelter=self.villages[vid].get("shelter")).text, lang)
+            text = messages.render("all_clear", lang).text
+        else:
+            level = "danger" if st.current == "danger" else "warning"
+            text = messages.render(level, lang, eta=st.eta, shelter=self.villages[vid].get("shelter")).text
+        return (messages.drill_text(text, lang) if self.mode == "sim" else text, lang)
 
     # ------------------------------------------------------------------ Telegram helpers
     def search_villages(self, q: str, limit: int = 10) -> list[dict]:
@@ -1037,7 +1045,7 @@ class Core:
             "levels": levels,
             "stats": self.stats(),
             "beacons": [{"id": b["id"], "village_id": b["village_id"], "level": b["level"]} for b in self.beacons.values()],
-            "live": None if not self.live else {"updated_at": self.live.updated_at.isoformat() if self.live.updated_at else None, "error": self.live.last_error, "points": self.live.points},
+            "live": None if not self.live else {"updated_at": self.live.updated_at.isoformat() if self.live.updated_at else None, "error": self.live.last_error, "points": self.live.points, "source": self.live.source},
             "clients": self.hub.count,
         }
 

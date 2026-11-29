@@ -7,7 +7,8 @@ import MapView from "@/components/map";
 import { useEngine } from "@/lib/store";
 import { cx, LEVELS } from "@/lib/format";
 import type { Shelter, VillageDetail } from "@/lib/types";
-import Controls, { SimClock, useConfig } from "./Controls";
+import { useIsAdmin } from "@/lib/config";
+import Controls, { DrillBanner, SimClock, useConfig } from "./Controls";
 import { AtRiskList, BriefCard, CheckonList, EventFeed, KpiPanel, WeatherStrip } from "./Panels";
 import VillageDrawer from "./VillageDrawer";
 import { ConnectionDot, Logo } from "@/components/AppShell";
@@ -27,6 +28,9 @@ export default function Dashboard() {
   const duration = useEngine((s) => s.snapshot?.scenario?.duration_min ?? null);
   const mode = useEngine((s) => s.snapshot?.mode);
   const connected = useEngine((s) => s.connected);
+  const admin = useIsAdmin();
+  const cellCount = useEngine((s) => s.snapshot?.cells.length ?? 0);
+  const liveInfo = useEngine((s) => s.snapshot?.live ?? null);
   const [demoVillage, setDemoVillage] = useState<number | null>(null);
 
   const focus = useMemo<[number, number, number] | null>(() => {
@@ -65,9 +69,11 @@ export default function Dashboard() {
         )}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Controls config={config} />
-          <Link href="/phone" target="_blank" className="hidden h-9 items-center gap-1.5 rounded-lg border border-line-2 px-3 text-sm font-semibold hover:bg-panel-3 md:inline-flex">
-            <Phone className="size-3.5" /> Phone
-          </Link>
+          {config?.demo_data && (
+            <Link href="/phone" target="_blank" className="hidden h-9 items-center gap-1.5 rounded-lg border border-line-2 px-3 text-sm font-semibold hover:bg-panel-3 md:inline-flex">
+              <Phone className="size-3.5" /> Phone
+            </Link>
+          )}
           <nav className="hidden items-center gap-3 pl-2 text-xs text-muted 2xl:flex">
             <Link href="/analytics" className="hover:text-text">Analytics</Link>
             <Link href="/villages" className="hover:text-text">Villages</Link>
@@ -76,6 +82,7 @@ export default function Dashboard() {
           <ConnectionDot />
         </div>
       </header>
+      <DrillBanner />
 
       <div className="flex min-h-0 flex-1">
         {/* left column */}
@@ -154,10 +161,27 @@ export default function Dashboard() {
               </div>
             </div>
           )}
-          {connected && !scenarioId && mode === "sim" && (
+          {connected && mode === "live" && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-16 z-[500] flex justify-center px-3">
+              <div className="max-w-xl rounded-full border border-line bg-panel/90 px-4 py-2 text-center text-xs text-muted backdrop-blur">
+                {liveInfo?.error ? (
+                  <>
+                    <b className="text-[#ffb08a]">Live weather feed unavailable right now.</b> Retrying automatically. {liveInfo.error.slice(0, 90)}
+                  </>
+                ) : !liveInfo?.updated_at ? (
+                  "Fetching live weather for Raichur, Yadgir and Koppal…"
+                ) : cellCount === 0 ? (
+                  <>
+                    <b className="text-text">No thunderstorm detected</b> over Raichur, Yadgir and Koppal right now. Real weather is checked every few minutes.
+                  </>
+                ) : null}
+              </div>
+            </div>
+          )}
+          {connected && mode === "sim" && !scenarioId && admin && (
             <div className="pointer-events-none absolute inset-x-0 bottom-16 z-[500] flex justify-center">
-              <div className="rounded-full border border-line bg-panel/90 px-4 py-2 text-xs text-muted backdrop-blur">
-                Pick a scenario and press <b className="text-bolt">Start storm</b> - or <b className="text-text">Go live</b> to watch real thunderstorms.
+              <div className="rounded-full border border-bolt/40 bg-panel/90 px-4 py-2 text-xs text-muted backdrop-blur">
+                Drill mode. Pick a scenario and press <b className="text-bolt">Start drill</b>, or <b className="text-text">Back to live</b> for real weather.
               </div>
             </div>
           )}

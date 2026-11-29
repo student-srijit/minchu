@@ -51,7 +51,7 @@ export default function ReportsPage() {
   return (
     <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
       <ul className="space-y-2">
-        {storms.length === 0 && <Empty icon={<FileText className="size-6" />} title="No storms yet">Run a scenario; a report is written automatically after the final all-clear.</Empty>}
+        {storms.length === 0 && <Empty icon={<FileText className="size-6" />} title="No storms yet">A report is written automatically after the final all-clear of each storm, real or drill.</Empty>}
         {storms.map((s) => (
           <li key={s.id}>
             <button onClick={() => open(s.id)} className={cx("w-full rounded-xl border p-3 text-left transition-colors", sel?.id === s.id ? "border-bolt/60 bg-panel-2" : "border-line bg-panel hover:bg-panel-2")}>

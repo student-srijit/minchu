@@ -2,8 +2,9 @@
 
 import { useSyncExternalStore } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { MessageCircle, Phone, Send, Smartphone } from "lucide-react";
+import { Download, MessageCircle, Phone, Send, Smartphone } from "lucide-react";
 import { useConfig } from "@/components/dashboard/Controls";
+import { APK_URL } from "@/components/landing/HeroActions";
 import { Panel, Pill } from "@/components/ui";
 
 export default function JoinPage() {
@@ -37,7 +38,7 @@ export default function JoinPage() {
           </div>
         ) : (
           <div className="space-y-3 text-sm text-muted">
-            <p>Set <code className="rounded bg-panel-3 px-1 font-mono text-xs">TELEGRAM_BOT_TOKEN</code> in <code className="font-mono text-xs">engine/.env</code> to switch on the free Telegram channel. Create a bot in 1 minute with @BotFather.</p>
+            <p>The free Telegram channel switches on when the operator adds a bot token (<code className="rounded bg-panel-3 px-1 font-mono text-xs">TELEGRAM_BOT_TOKEN</code>). Until then, register with the Android app below.</p>
             <Pill tone="warn">Telegram not configured</Pill>
           </div>
         )}
@@ -52,26 +53,35 @@ export default function JoinPage() {
             <li className="flex gap-2"><b className="w-6 text-text">9</b> Repeat the message</li>
           </ul>
           <p>An SMS reply of <b className="text-text">1</b> or <b className="text-text">2</b> works too.</p>
-          {!config?.integrations.twilio_voice?.enabled && <Pill tone="warn">Twilio not configured · calls ring the phone simulator</Pill>}
+          {config && !config.integrations.twilio_voice?.enabled && <Pill tone="warn">{config.demo_data ? "Twilio not configured · calls ring the phone simulator" : "Voice calls are not switched on yet (Twilio not configured)"}</Pill>}
         </div>
       </Panel>
 
-      <Panel kicker="Demo" title={<span className="inline-flex items-center gap-1.5"><Smartphone className="size-4 text-bolt" /> Be Basamma for a minute</span>}>
+      <Panel kicker="Android · works offline" title={<span className="inline-flex items-center gap-1.5"><Smartphone className="size-4 text-bolt" /> Minchu Mitra app</span>}>
         <div className="flex flex-col items-center gap-4">
-          {phoneUrl && (
-            <div className="rounded-2xl bg-white p-4">
-              <QRCodeSVG value={phoneUrl} size={200} level="M" />
-            </div>
-          )}
-          <p className="text-center text-sm text-muted">
-            Scan to turn your own phone into Basamma&apos;s keypad phone. Switch it on, then start the Sindhanur–Manvi storm on the command centre. Your phone will ring in Kannada.
-          </p>
-          <p className="text-center text-[11px] text-faint">Phone and laptop must be on the same network, with the engine URL reachable from the phone.</p>
+          <div className="rounded-2xl bg-white p-4">
+            <QRCodeSVG value={APK_URL} size={200} level="M" />
+          </div>
+          <a href={APK_URL} className="inline-flex items-center gap-1.5 text-sm font-semibold text-bolt underline underline-offset-4">
+            <Download className="size-4" /> Download MinchuMitra.apk
+          </a>
+          <p className="text-center text-sm text-muted">Volunteers and farmers register in the app, get alerts with an I&apos;m safe button, and it keeps working when the network drops. Android 7 or newer. Open the file and allow &ldquo;Install unknown apps&rdquo;.</p>
           <div className="flex items-center gap-1.5 text-[11px] text-faint">
             <MessageCircle className="size-3" /> WhatsApp works through the Twilio sandbox when configured
           </div>
         </div>
       </Panel>
+
+      {config?.demo_data && phoneUrl && (
+        <Panel kicker="Development demo" title={<span className="inline-flex items-center gap-1.5"><Smartphone className="size-4 text-bolt" /> Phone simulator</span>}>
+          <div className="flex flex-col items-center gap-4">
+            <div className="rounded-2xl bg-white p-4">
+              <QRCodeSVG value={phoneUrl} size={200} level="M" />
+            </div>
+            <p className="text-center text-sm text-muted">Scan to turn your own phone into a simulated keypad phone for the seeded demo person. Only available where demo data was seeded.</p>
+          </div>
+        </Panel>
+      )}
     </div>
   );
 }

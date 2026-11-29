@@ -228,6 +228,10 @@ export interface Integration {
 
 export interface EngineConfig {
   mode: "sim" | "live";
+  /** true in sim mode: a rehearsal with a simulated storm; messages to real people are labelled DRILL */
+  drill: boolean;
+  /** true only when fake demo/synthetic people were seeded (development); never in a live deployment */
+  demo_data: boolean;
   speed: number;
   scenarios: ScenarioT[];
   integrations: Record<string, Integration>;

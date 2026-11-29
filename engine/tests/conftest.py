@@ -20,6 +20,7 @@ os.environ.update(
         "MINCHU_WEATHER_PANEL": "0",
         "MINCHU_SIMULATE_RESPONSES": "1",
         "MINCHU_MODE": "sim",
+        "MINCHU_SEED_DEMO": "1",
         "ANTHROPIC_API_KEY": "",
         "SARVAM_API_KEY": "",
         "TWILIO_ACCOUNT_SID": "",

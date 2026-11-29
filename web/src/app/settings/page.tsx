@@ -8,7 +8,7 @@ export default function Page() {
   return (
     <AppShell>
       <PageHeader kicker="Free services, wired in" title="Integrations">
-        Every external service is optional. With no keys at all Minchu runs end to end on simulation, and each key you add switches one channel to real.
+        Every external service is optional. Every service is optional: with no keys Minchu still tracks real weather and shows alerts on the dashboard, and each key you add switches on one more way of reaching people.
       </PageHeader>
       <SettingsPage />
     </AppShell>

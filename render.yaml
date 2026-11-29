@@ -10,11 +10,11 @@ services:
     region: singapore   # closest Render region to Karnataka
     healthCheckPath: /api/health
     envVars:
+      # Live: real weather (Open-Meteo, MET Norway as automatic fallback), real OpenStreetMap villages and only
+      # people who actually register. No fake villagers, no auto-started storm. The operator can run a clearly
+      # labelled DRILL with the admin token.
       - key: MINCHU_MODE
-        value: sim
-      # start the demo storm on boot so the dashboard shows something when the site wakes the engine
-      - key: MINCHU_AUTOSTART
-        value: "1"
+        value: live
       - key: MINCHU_ADMIN_TOKEN
         generateValue: true
       # PUBLIC_BASE_URL is optional: on Render the engine falls back to RENDER_EXTERNAL_URL by itself.

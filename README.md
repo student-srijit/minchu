@@ -60,14 +60,19 @@ cd engine && python -m venv .venv && .venv/Scripts/pip install -r requirements.t
 cd web && npm install && npm run dev            # http://localhost:3000
 ```
 
-Then:
+By default the engine runs **live**, the way it is deployed:
+
+- **Real weather** over Raichur, Yadgir and Koppal (Open-Meteo, with MET Norway as an automatic fallback), real OpenStreetMap villages and shelters, and **only people who actually register** (the Telegram bot, the Android app, volunteers). Nothing is pre-filled.
+- The dashboard honestly shows "no thunderstorm" until one is detected.
+- The operator can run a **Drill** (needs the admin token): a simulated storm over the real registered people. Every message it sends is prefixed *"DRILL: this is a practice alert, not real lightning"* (in Kannada, Hindi, Telugu or English), so a drill can never be mistaken for a real warning.
+
+**Full simulation for development** (never in production): `MINCHU_SEED_DEMO=1 MINCHU_MODE=sim` also creates about 14k fake villagers and demo people, so you can run a whole storm on one laptop:
 
 1. Open **http://localhost:3000/dashboard** and press **Start storm** (Sindhanur–Manvi–Raichur squall line).
-2. Open **http://localhost:3000/phone** in another window (or on a phone) and tap **Switch on**. When the storm is about 30 minutes from Basamma's village, the phone **rings in Kannada**. Press **1**.
+2. Open **http://localhost:3000/phone** and tap **Switch on**. When the storm is about 30 minutes from the demo village, the phone **rings in Kannada**. Press **1**.
 3. Watch villages turn amber → orange → red, lightning flash, people confirm safe, help requests appear, and volunteers get check-on lists. The all-clear and the post-storm report follow.
-4. Press **Go live** to switch to real thunderstorm detection over Karnataka from Open-Meteo.
 
-The first boot seeds the database from `engine/minchu/data/region.json`: the OpenStreetMap villages and shelters, plus about 14k **simulated** registered villagers. Simulated people have `SIM-` numbers and are never actually dialled. To rebuild the dataset: `cd engine && python -m scripts.build_dataset`.
+The first boot seeds the database from `engine/minchu/data/region.json`: the OpenStreetMap villages and shelters (and one beacon page per taluk). With `MINCHU_SEED_DEMO=1` it also adds about 14k **simulated** registered villagers. Simulated people have `SIM-` numbers and are never actually dialled. To rebuild the dataset: `cd engine && python -m scripts.build_dataset`.
 
 ## Turn on real channels (all optional, all free or free-trial)
 
@@ -107,6 +112,9 @@ cd mobile && npx tsc --noEmit && npx expo lint && npx expo export --platform and
 - Storm scenarios are **simulations** modelled on typical north-Karnataka storm behaviour, not replays of recorded storms. Live mode uses model data (Open-Meteo thunderstorm codes, CAPE and wind), not a lightning sensor network. Production would plug into KSNDMC/IITM lightning sensor feeds.
 - Villages where a storm **forms directly overhead** get little or no lead time. The drill reports show this honestly as "lead 0 min".
 - The mobile app's offline voice uses the phone's own text-to-speech, so it needs a Kannada voice installed on the phone (most Android phones have one). Offline, the app shows the **last saved** status, clearly marked as possibly out of date; it cannot know about a storm it has not been told about. Android remote push is not configured (no Firebase project), so alerts reach the app over its live connection while it is open.
-- Population figures are OSM values where present, otherwise estimates. The registered villagers in the database are simulated.
+- Population figures are OSM values where present, otherwise estimates.
+- In a live deployment nobody is pre-registered: the people in the database are real registrations. (Only `MINCHU_SEED_DEMO=1`, for development, adds simulated villagers.)
+- The MET Norway fallback has no storm-energy (CAPE) or pressure-level wind data, so tracking is coarser while Open-Meteo is unavailable (steering wind is approximated from surface wind).
+- **No per-user sign-in yet.** Registration is open, and the app identifies a person only by their id, so anyone who knows an id could change that person's channels. Phone numbers are masked in public lists, and operator actions (drills, test alerts, the AI brief) need the admin token. Add OTP sign-in before a real deployment.
 
 Data © OpenStreetMap contributors (ODbL) · Weather: Open-Meteo (CC BY 4.0).

@@ -94,88 +94,90 @@ def seed_if_empty() -> None:
 
     with session_scope() as s:
         villages = list(s.scalars(select(Village)))
-        rows = []
-        now = datetime.utcnow()
-        pid = 1
-        for v in villages:
-            n = max(3, min(14, round(v.population / 450)))
-            te_share = 0.3 if v.lon > 77.3 else 0.03
-            for k in range(n + 1):
-                is_vol = k == 0
-                female = rng.random() < 0.48
-                name, name_kn = rng.choice(FEMALE if female else MALE)
-                r = rng.random()
-                lang = "te" if r < te_share else ("hi" if r < te_share + 0.05 else "kn")
-                if is_vol:
-                    role = "volunteer"
-                    channels = "app,sms"
-                    keypad = False
-                    notes = rng.choice(VOLUNTEER_NOTES)
-                else:
-                    q = rng.random()
-                    role = "farmer" if q < 0.72 else ("labourer" if q < 0.93 else "shepherd")
-                    keypad = rng.random() < 0.7
-                    channels = "voice,sms" if keypad else rng.choice(["voice,sms", "voice,telegram", "voice,whatsapp"])
-                    notes = ""
-                rows.append(
-                    {
-                        "id": pid,
-                        "name": name,
-                        "name_kn": name_kn,
-                        "phone": f"SIM-{pid:06d}",
-                        "village_id": v.id,
-                        "language": lang,
-                        "role": role,
-                        "channels": channels,
-                        "keypad_phone": keypad,
-                        "is_synthetic": True,
-                        "is_demo": False,
-                        "notes": notes,
-                        "created_at": now,
-                    }
-                )
-                pid += 1
-        s.execute(insert(Person), rows)
-        log.info("seeded %d synthetic villagers", len(rows))
+        if settings.seed_demo:  # fake villagers, demo people and the demo beacon: never in a live deployment
+            rows = []
+            now = datetime.utcnow()
+            pid = 1
+            for v in villages:
+                n = max(3, min(14, round(v.population / 450)))
+                te_share = 0.3 if v.lon > 77.3 else 0.03
+                for k in range(n + 1):
+                    is_vol = k == 0
+                    female = rng.random() < 0.48
+                    name, name_kn = rng.choice(FEMALE if female else MALE)
+                    r = rng.random()
+                    lang = "te" if r < te_share else ("hi" if r < te_share + 0.05 else "kn")
+                    if is_vol:
+                        role = "volunteer"
+                        channels = "app,sms"
+                        keypad = False
+                        notes = rng.choice(VOLUNTEER_NOTES)
+                    else:
+                        q = rng.random()
+                        role = "farmer" if q < 0.72 else ("labourer" if q < 0.93 else "shepherd")
+                        keypad = rng.random() < 0.7
+                        channels = "voice,sms" if keypad else rng.choice(["voice,sms", "voice,telegram", "voice,whatsapp"])
+                        notes = ""
+                    rows.append(
+                        {
+                            "id": pid,
+                            "name": name,
+                            "name_kn": name_kn,
+                            "phone": f"SIM-{pid:06d}",
+                            "village_id": v.id,
+                            "language": lang,
+                            "role": role,
+                            "channels": channels,
+                            "keypad_phone": keypad,
+                            "is_synthetic": True,
+                            "is_demo": False,
+                            "notes": notes,
+                            "created_at": now,
+                        }
+                    )
+                    pid += 1
+            s.execute(insert(Person), rows)
+            log.info("seeded %d synthetic villagers", len(rows))
 
-        # demo people (non-synthetic: they ring the phone simulator or a real phone)
-        for sid, (name, name_kn, notes) in DEMO_PEOPLE.items():
-            sc = SCENARIOS[sid]
-            v = nearest_village(villages, *sc.demo_point)
-            primary = sid == "raichur_squall"
-            phone = settings.demo_phone if primary else ""
-            s.add(
-                Person(
-                    name=name,
-                    name_kn=name_kn,
-                    phone=phone,
-                    village_id=v.id,
-                    language=settings.demo_language if primary else "kn",
-                    role="farmer" if sid != "yadgir_supercell" else "shepherd",
-                    channels="voice,sms" if phone else "voice",
-                    keypad_phone=True,
-                    is_synthetic=False,
-                    is_demo=True,
-                    notes=notes,
-                )
-            )
-            if primary:
+            # demo people (non-synthetic: they ring the phone simulator or a real phone)
+            for sid, (name, name_kn, notes) in DEMO_PEOPLE.items():
+                sc = SCENARIOS[sid]
+                v = nearest_village(villages, *sc.demo_point)
+                primary = sid == "raichur_squall"
+                phone = settings.demo_phone if primary else ""
                 s.add(
                     Person(
-                        name="Ravi Kumar",
-                        name_kn="ರವಿ ಕುಮಾರ್",
-                        phone="",
+                        name=name,
+                        name_kn=name_kn,
+                        phone=phone,
                         village_id=v.id,
-                        language="kn",
-                        role="volunteer",
-                        channels="app",
-                        keypad_phone=False,
+                        language=settings.demo_language if primary else "kn",
+                        role="farmer" if sid != "yadgir_supercell" else "shepherd",
+                        channels="voice,sms" if phone else "voice",
+                        keypad_phone=True,
                         is_synthetic=False,
                         is_demo=True,
-                        notes="Minchu Mitra (village volunteer), Gram panchayat member",
+                        notes=notes,
                     )
                 )
-            s.add(Beacon(id="BCN-DEMO" if primary else f"BCN-{v.id:04d}", village_id=v.id, name=f"{v.name} beacon", is_virtual=True))
+                if primary:
+                    s.add(
+                        Person(
+                            name="Ravi Kumar",
+                            name_kn="ರವಿ ಕುಮಾರ್",
+                            phone="",
+                            village_id=v.id,
+                            language="kn",
+                            role="volunteer",
+                            channels="app",
+                            keypad_phone=False,
+                            is_synthetic=False,
+                            is_demo=True,
+                            notes="Minchu Mitra (village volunteer), Gram panchayat member",
+                        )
+                    )
+                s.add(Beacon(id="BCN-DEMO" if primary else f"BCN-{v.id:04d}", village_id=v.id, name=f"{v.name} beacon", is_virtual=True))
+
 
         # one beacon at each taluk's biggest settlement
         best: dict[str, Village] = {}

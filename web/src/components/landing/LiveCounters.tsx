@@ -15,7 +15,7 @@ export default function LiveCounters() {
     api.get<Cov>("/api/stats").then(setS).catch(() => {});
   }, []);
   const items = [
-    { v: s ? full(s.coverage.villages) : "1,490", l: "real villages mapped", s: "Raichur · Yadgir · Koppal" },
+    { v: s ? full(s.coverage.villages) : "–", l: "real villages mapped", s: "Raichur · Yadgir · Koppal" },
     { v: s ? full(s.coverage.villages_with_shelter) : "–", l: "with a named shelter", s: "school · clinic · panchayat" },
     { v: s ? compact(s.coverage.population) : "–", l: "people in the pilot area", s: "estimated" },
     { v: s ? full(s.coverage.beacons) : "–", l: "village beacons", s: "₹400 ESP32 sirens" },

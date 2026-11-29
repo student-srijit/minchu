@@ -54,12 +54,13 @@ function useSiren(on: boolean, fast: boolean, enabled: boolean) {
 }
 
 export default function BeaconView() {
-  const id = useSearchParams().get("id") ?? "BCN-DEMO";
+  const id = useSearchParams().get("id") ?? "";
   const [st, setSt] = useState<BeaconState | null>(null);
   const [sound, setSound] = useState(false);
   const [err, setErr] = useState("");
 
   useEffect(() => {
+    if (!id) return;
     let ws: WebSocket | null = null;
     let stop = false;
     const poll = () => api.get<BeaconState>(`/api/beacons/${encodeURIComponent(id)}/state`).then(setSt).catch((e) => setErr(String(e.message ?? e)));
@@ -86,6 +87,17 @@ export default function BeaconView() {
   const meta = LEVELS[level];
   const color = level === "clear" ? "#1d2a38" : meta.color;
   useSiren(!!st?.siren, st?.pattern === "fast", sound);
+
+  if (!id) {
+    return (
+      <div className="grid min-h-dvh place-items-center bg-[#06090d] px-6 text-center text-sm text-muted">
+        <div>
+          <p>No beacon selected.</p>
+          <Link href="/beacon" className="mt-3 inline-block font-semibold text-bolt hover:underline">Choose a beacon</Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-[#06090d] px-6 text-center">

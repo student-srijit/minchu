@@ -5,13 +5,16 @@ import { Check, Loader2, Search, UserPlus } from "lucide-react";
 import { api } from "@/lib/api";
 import { CHANNEL_LABEL, cx, LANG_LABEL } from "@/lib/format";
 import type { Person } from "@/lib/types";
-import { Button, Panel, Pill } from "@/components/ui";
+import { useConfig } from "@/lib/config";
+import { Button, Empty, Panel, Pill } from "@/components/ui";
 import VillagePicker from "@/components/VillagePicker";
 
 const ROLES = ["farmer", "labourer", "shepherd", "volunteer", "officer"];
 
 export default function PeoplePage() {
+  const config = useConfig();
   const [items, setItems] = useState<Person[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [total, setTotal] = useState(0);
   const [realOnly, setRealOnly] = useState(true);
   const [q, setQ] = useState("");
@@ -26,6 +29,7 @@ export default function PeoplePage() {
     api.get<{ total: number; items: Person[] }>(`/api/people?${params}`).then((r) => {
       setItems(r.items);
       setTotal(r.total);
+      setLoaded(true);
     }).catch(() => {});
   }, [realOnly, q]);
 
@@ -60,7 +64,7 @@ export default function PeoplePage() {
           <div className="grid grid-cols-2 gap-2">
             <label className="space-y-1">
               <span className="text-xs text-muted">Name</span>
-              <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="h-10 w-full rounded-lg border border-line-2 bg-panel-2 px-2.5 outline-none focus:border-bolt" placeholder="Basamma" />
+              <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="h-10 w-full rounded-lg border border-line-2 bg-panel-2 px-2.5 outline-none focus:border-bolt" placeholder="Full name" />
             </label>
             <label className="space-y-1">
               <span className="text-xs text-muted">ಹೆಸರು (Kannada)</span>
@@ -121,16 +125,18 @@ export default function PeoplePage() {
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <div className="flex h-9 min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-line-2 bg-panel-2 px-2.5 focus-within:border-bolt">
             <Search className="size-4 text-faint" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or phone" className="w-full bg-transparent text-sm outline-none placeholder:text-faint" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name" className="w-full bg-transparent text-sm outline-none placeholder:text-faint" />
           </div>
-          <div className="flex rounded-lg border border-line-2 p-0.5 text-xs">
-            <button onClick={() => setRealOnly(true)} className={cx("rounded-md px-2.5 py-1", realOnly ? "bg-panel-3 text-text" : "text-faint")}>
-              Real registrations
-            </button>
-            <button onClick={() => setRealOnly(false)} className={cx("rounded-md px-2.5 py-1", !realOnly ? "bg-panel-3 text-text" : "text-faint")}>
-              Include simulated
-            </button>
-          </div>
+          {config?.demo_data && (
+            <div className="flex rounded-lg border border-line-2 p-0.5 text-xs">
+              <button onClick={() => setRealOnly(true)} className={cx("rounded-md px-2.5 py-1", realOnly ? "bg-panel-3 text-text" : "text-faint")}>
+                Real registrations
+              </button>
+              <button onClick={() => setRealOnly(false)} className={cx("rounded-md px-2.5 py-1", !realOnly ? "bg-panel-3 text-text" : "text-faint")}>
+                Include simulated
+              </button>
+            </div>
+          )}
           <span className="tnum text-xs text-faint">{total.toLocaleString("en-IN")} people</span>
         </div>
         <div className="overflow-x-auto rounded-2xl border border-line">
@@ -172,6 +178,11 @@ export default function PeoplePage() {
               ))}
             </tbody>
           </table>
+          {loaded && items.length === 0 && (
+            <Empty title={q ? "No one matches that name" : "No one has registered yet"}>
+              {q ? "Try a different spelling." : "People appear here as they register through the Telegram bot, the Android app, or the form on this page."}
+            </Empty>
+          )}
         </div>
       </div>
     </div>

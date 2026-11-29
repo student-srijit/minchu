@@ -52,7 +52,10 @@ class Settings:
             "DATABASE_URL", f"sqlite:///{(ENGINE_DIR / 'var' / 'minchu.db').as_posix()}"
         )
     )
-    mode: str = field(default_factory=lambda: os.environ.get("MINCHU_MODE", "sim"))
+    mode: str = field(default_factory=lambda: os.environ.get("MINCHU_MODE", "live"))
+    # Fake villagers, demo people and demo beacons exist only when this is on (development, tests, drills
+    # on a private copy). A live deployment keeps only real reference data and real registrations.
+    seed_demo: bool = field(default_factory=lambda: _bool("MINCHU_SEED_DEMO", False))
     sim_speed: float = field(default_factory=lambda: _float("MINCHU_SIM_SPEED", 12.0))
     default_scenario: str = field(
         default_factory=lambda: os.environ.get("MINCHU_SCENARIO", "raichur_squall")
@@ -148,6 +151,7 @@ class Settings:
 
         return {
             "open_meteo": {"enabled": True, "label": "Open-Meteo weather", "kind": "data"},
+            "met_no": {"enabled": True, "label": "MET Norway weather (automatic fallback)", "kind": "data"},
             "osm": {"enabled": True, "label": "OpenStreetMap villages & shelters", "kind": "data"},
             "claude": {
                 "enabled": self.claude_enabled and ai_status.get("ok") is not False,

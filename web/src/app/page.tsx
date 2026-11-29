@@ -2,7 +2,9 @@ import Link from "next/link";
 import { ArrowRight, Bell, Building2, Check, CloudLightning, Cpu, FileText, Hand, Languages, Phone, RadioTower, Satellite, ShieldCheck, Smartphone, Users, X, Zap } from "lucide-react";
 import { Logo } from "@/components/AppShell";
 import HeroVisual from "@/components/landing/HeroVisual";
+import HeroActions from "@/components/landing/HeroActions";
 import LiveCounters from "@/components/landing/LiveCounters";
+import LiveStatus from "@/components/landing/LiveStatus";
 
 const STEPS = [
   {
@@ -67,7 +69,7 @@ export default function Home() {
         <nav className="hidden items-center gap-7 text-sm text-muted md:flex">
           <a href="#gap" className="hover:text-text">The gap</a>
           <a href="#how" className="hover:text-text">How it works</a>
-          <a href="#basamma" className="hover:text-text">Basamma</a>
+          <a href="#basamma" className="hover:text-text">The farmer</a>
           <a href="#scale" className="hover:text-text">Scale</a>
         </nav>
         <Link href="/dashboard" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-bolt px-3.5 text-sm font-semibold text-bolt-ink hover:bg-[#ffe073]">
@@ -88,14 +90,8 @@ export default function Home() {
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-[#c3cfdc]">
             Lightning killed <b className="text-text">2,558 Indians in 2023</b>, more than any other natural hazard. The forecasts exist. The warning just never reaches the farmer standing in an open field with a keypad phone.
           </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/dashboard" className="inline-flex h-12 items-center gap-2 rounded-xl bg-bolt px-5 font-semibold text-bolt-ink shadow-[0_10px_40px_rgba(255,210,63,0.25)] hover:bg-[#ffe073]">
-              <Zap className="size-4" fill="currentColor" strokeWidth={0} /> Run a live storm
-            </Link>
-            <Link href="/phone" className="inline-flex h-12 items-center gap-2 rounded-xl border border-line-2 px-5 font-semibold hover:bg-panel-2">
-              <Phone className="size-4" /> Hear Basamma&apos;s call
-            </Link>
-          </div>
+          <HeroActions />
+          <LiveStatus />
           <p className="mt-4 text-xs text-faint">Source: NCRB, Accidental Deaths &amp; Suicides in India 2023 (≈40% of all deaths from forces of nature).</p>
         </div>
         <HeroVisual />
@@ -137,11 +133,11 @@ export default function Home() {
       <section id="basamma" className="mx-auto max-w-7xl px-5 py-20 md:px-8">
         <div className="grid gap-8 rounded-[28px] border border-line bg-linear-to-br from-panel to-[#0e141b] p-8 md:p-12 lg:grid-cols-[1fr_1.2fr]">
           <div>
-            <div className="text-xs font-semibold uppercase tracking-[0.18em] text-bolt">Designed for one person</div>
+            <div className="text-xs font-semibold uppercase tracking-[0.18em] text-bolt">Designed for one person · an illustrative persona</div>
             <h2 className="mt-3 font-display text-4xl font-bold tracking-tight">
               Basamma, 46 <span className="font-kn text-2xl font-semibold text-muted">· ಬಸಮ್ಮ</span>
             </h2>
-            <p className="mt-2 text-muted">Cotton farmer in Jawalagera, Sindhanur taluk, Raichur district</p>
+            <p className="mt-2 text-muted">A composite of the people lightning kills: a cotton farmer in a village like Jawalagera, Sindhanur taluk, Raichur district.</p>
             <ul className="mt-6 space-y-3 text-sm text-[#c3cfdc]">
               <li className="flex gap-3"><Smartphone className="size-4 shrink-0 text-faint" /> ₹1,200 keypad phone. No data, no apps.</li>
               <li className="flex gap-3"><Languages className="size-4 shrink-0 text-faint" /> Speaks Kannada; reads slowly; no English.</li>
@@ -163,6 +159,7 @@ export default function Home() {
                 <span className="text-sm text-[#c3cfdc]">{txt}</span>
               </div>
             ))}
+            <p className="px-1 text-xs text-faint">An illustrated afternoon showing how Minchu is designed to work. The times and numbers are an example, not live data or a real person.</p>
           </div>
         </div>
       </section>
@@ -212,7 +209,7 @@ export default function Home() {
       <section id="scale" className="mx-auto max-w-7xl px-5 py-20 md:px-8">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div className="max-w-2xl">
-            <div className="text-xs font-semibold uppercase tracking-[0.18em] text-bolt">Pilot region, live from the engine</div>
+            <div className="text-xs font-semibold uppercase tracking-[0.18em] text-bolt">Pilot region · reference data</div>
             <h2 className="mt-3 font-display text-4xl font-bold tracking-tight">Every village. Every shelter. Named.</h2>
             <p className="mt-3 text-muted">Real villages and buildings from OpenStreetMap, each with its own nearest safe building, so a warning can say exactly where to go.</p>
           </div>
@@ -252,14 +249,14 @@ export default function Home() {
       <section className="mx-auto max-w-7xl px-5 pb-24 md:px-8">
         <div className="relative overflow-hidden rounded-[28px] border border-bolt/30 bg-linear-to-br from-[#1b1806] via-panel to-panel p-10 md:p-14">
           <Zap className="absolute -right-6 -top-6 size-56 text-bolt/10" fill="currentColor" strokeWidth={0} />
-          <h2 className="max-w-2xl font-display text-4xl font-bold tracking-tight md:text-5xl">Start a storm. Watch the phones ring.</h2>
-          <p className="mt-3 max-w-xl text-muted">Open the command centre on the big screen and the phone simulator on any phone, then press Start storm.</p>
+          <h2 className="max-w-2xl font-display text-4xl font-bold tracking-tight md:text-5xl">Watch the sky over Raichur, Yadgir and Koppal, live.</h2>
+          <p className="mt-3 max-w-xl text-muted">The command centre shows real weather data, the storm cells being tracked and every alert as it happens. Register to be warned before lightning arrives.</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/dashboard" className="inline-flex h-12 items-center gap-2 rounded-xl bg-bolt px-5 font-semibold text-bolt-ink hover:bg-[#ffe073]">
               Open command centre <ArrowRight className="size-4" />
             </Link>
             <Link href="/join" className="inline-flex h-12 items-center gap-2 rounded-xl border border-line-2 px-5 font-semibold hover:bg-panel-2">
-              Scan to join
+              Register for alerts
             </Link>
           </div>
         </div>
@@ -268,7 +265,7 @@ export default function Home() {
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-xs text-faint md:px-8">
           <Logo />
-          <p>Data: NCRB ADSI 2023 · village and shelter data © OpenStreetMap contributors (ODbL) · weather by Open-Meteo. Storm scenarios are simulations for drills.</p>
+          <p>Data: NCRB ADSI 2023 · village and shelter data © OpenStreetMap contributors (ODbL) · weather by Open-Meteo and MET Norway. Rehearsals are always labelled DRILL.</p>
         </div>
       </footer>
     </div>

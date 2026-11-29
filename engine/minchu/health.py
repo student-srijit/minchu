@@ -52,6 +52,19 @@ async def check_open_meteo() -> tuple[bool | None, str]:
         return True, f"Raichur now {cur['temperature_2m']}°C, weather code {cur['weather_code']}, CAPE {cur['cape']}"
 
 
+async def check_met_no() -> tuple[bool | None, str]:
+    """MET Norway: the free fallback weather feed used when Open-Meteo refuses us."""
+    from .weather import METNO, METNO_UA, parse_metno
+
+    async with httpx.AsyncClient(timeout=15, headers=METNO_UA) as c:
+        r = await c.get(METNO, params={"lat": "16.2000", "lon": "77.3500"})
+        r.raise_for_status()
+        obs = parse_metno(r.json())
+        if not obs:
+            return False, "unexpected response shape"
+        return True, f"Raichur now {obs['temp_c']}°C, symbol {obs['symbol_1h']} (fallback feed; no CAPE data)"
+
+
 async def check_overpass() -> tuple[bool | None, str]:
     async with httpx.AsyncClient(timeout=15, headers=UA) as c:
         for url in ("https://maps.mail.ru/osm/tools/overpass/api/status", "https://overpass-api.de/api/status", "https://overpass.kumi.systems/api/status"):
@@ -186,6 +199,7 @@ async def check_claude() -> tuple[bool | None, str]:
 
 CHECKS: list[tuple[str, str, str, bool, Callable[[], Awaitable[tuple[bool | None, str]]]]] = [
     ("open_meteo", "Open-Meteo weather", "free", False, check_open_meteo),
+    ("met_no", "MET Norway weather (fallback)", "free", False, check_met_no),
     ("esri_tiles", "Esri dark basemap tiles", "free", False, check_esri_tiles),
     ("osm_tiles", "OpenStreetMap tiles (fallback)", "free", False, check_osm_tiles),
     ("overpass", "OSM Overpass (data build)", "free", False, check_overpass),
