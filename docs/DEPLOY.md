@@ -1,5 +1,7 @@
 # Deploy the Minchu engine to Render (free)
 
+> **Status: deployed.** Live at **https://minchu-engine.onrender.com** (Singapore). Health: `/api/health`. The mobile release build (`mobile/.env.production`) is already pointed at it. Pushes to `main` redeploy automatically (put `[skip render]` in a commit message to skip). The sections below are how it was set up and how to redo it.
+
 The repo is ready: `render.yaml` at the root describes the service, `engine/Dockerfile` builds it, dependencies are pinned, and the engine fits in the free tier (about 150 MB of the 512 MB, measured during a full storm).
 
 ## 1. Put the code on GitHub (2 minutes)

@@ -25,6 +25,8 @@ Lightning killed **2,558 people in India in 2023**, about 40% of all deaths from
 | [`firmware/`](firmware/) | **ESP32 village beacon**: siren plus red/amber/green light, HTTP polling or MQTT. |
 | [`docs/`](docs/) | [Demo script](docs/DEMO.md) · [Pitch & judge Q&A](docs/PITCH.md) · [Architecture](docs/ARCHITECTURE.md) · [**Deploy to Render**](docs/DEPLOY.md) |
 
+**Live engine:** https://minchu-engine.onrender.com (free tier: it sleeps when idle, so open `/api/health` a minute before a demo). Deploy notes in [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ## Quick start (no keys needed)
 
 **Prerequisites:** Python 3.11+, Node 20.9+.
