@@ -3,6 +3,12 @@ import { Animated, Easing, StyleSheet, Text, View } from "react-native";
 import { C, LEVELS, R, type Level } from "@/lib/theme";
 
 /** Big status card: fixed status colour + icon + English + Kannada, ETA countdown, advice. */
+/** Offline, a saved "clear" must not read as an all-clear. */
+const STALE_CLEAR = {
+  kn: "ಕೊನೆಯ ಮಾಹಿತಿ: ಮಿಂಚಿನ ಅಪಾಯ ಇರಲಿಲ್ಲ. ಇಂಟರ್ನೆಟ್ ಇಲ್ಲ, ಮಾಹಿತಿ ಹಳೆಯದಾಗಿರಬಹುದು.",
+  en: "Last known: no lightning threat. You are offline, so this may be out of date. Watch the sky.",
+};
+
 export default function LevelCard({ level, eta, village, villageKn, large = false, stale = false }: { level: Level; eta: number | null; village?: string; villageKn?: string; large?: boolean; stale?: boolean }) {
   const meta = LEVELS[level] ?? LEVELS.clear;
   const [pulse] = useState(() => new Animated.Value(0));
@@ -43,8 +49,8 @@ export default function LevelCard({ level, eta, village, villageKn, large = fals
       <View style={s.main}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={{ color: level === "clear" ? C.text : meta.ink, fontSize: large ? 44 : 34, fontWeight: "800", lineHeight: large ? 66 : 52 }}>{meta.kn}</Text>
-          <Text style={{ color: level === "clear" ? C.muted : meta.ink, fontSize: large ? 17 : 14, lineHeight: large ? 26 : 21, fontWeight: "600", opacity: 0.92 }}>{meta.adviceKn}</Text>
-          <Text style={{ color: level === "clear" ? C.faint : meta.ink, fontSize: 12.5, marginTop: 4, opacity: 0.8 }}>{meta.advice}</Text>
+          <Text style={{ color: level === "clear" ? C.muted : meta.ink, fontSize: large ? 17 : 14, lineHeight: large ? 26 : 21, fontWeight: "600", opacity: 0.92 }}>{stale && level === "clear" ? STALE_CLEAR.kn : meta.adviceKn}</Text>
+          <Text style={{ color: level === "clear" ? C.faint : meta.ink, fontSize: 12.5, marginTop: 4, opacity: 0.8 }}>{stale && level === "clear" ? STALE_CLEAR.en : meta.advice}</Text>
         </View>
         {etaTxt ? (
           <View style={[s.eta, { borderColor: level === "clear" ? C.line2 : "rgba(0,0,0,0.25)" }]}>

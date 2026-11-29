@@ -2,7 +2,6 @@ import { router } from "expo-router";
 import { useEffect } from "react";
 import { Pressable, Text, View } from "react-native";
 import Icon from "@/components/Icon";
-import DemoBar from "@/components/DemoBar";
 import LevelCard from "@/components/LevelCard";
 import SceneBanner from "@/components/SceneBanner";
 import { Btn, Card, Kicker, Row, Screen, T } from "@/components/ui";
@@ -43,8 +42,7 @@ export default function Farmer() {
         </Pressable>
       </Row>
 
-      <DemoBar />
-      <SceneBanner level={level} />
+      <SceneBanner level={level} stale={live.stale} />
       <LevelCard level={level} eta={live.eta} village={village?.name} villageKn={village?.name_kn} large stale={live.stale} />
 
       {pending && !pending.responded ? (

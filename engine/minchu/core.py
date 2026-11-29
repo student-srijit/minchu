@@ -273,9 +273,10 @@ class Core:
                     await self.live.refresh(self.clock.now())
                     if self.grid is not None:
                         self.grid = self.live.grid
+                    feed = "MET Norway" if self.live.source == "met.no" else "Open-Meteo"
                     await self.emit(
                         "live",
-                        f"Open-Meteo refresh: {self.live.points} grid points, {len(self.live.cells)} storm cell(s) detected",
+                        f"Live weather refresh ({feed}): {self.live.points} grid points, {len(self.live.cells)} storm cell(s) detected",
                         "info",
                         persist=False,
                     )

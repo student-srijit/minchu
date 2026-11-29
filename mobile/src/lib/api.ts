@@ -2,13 +2,13 @@ import Constants from "expo-constants";
 import { cacheGet, cachePut, outboxAdd, outboxList, outboxRemove } from "./offline/cache";
 import { searchVillages } from "./offline/catalog";
 import "./offline/data"; // registers the bundled villages + templates
-import { bundledVillage, handle as demoHandle, HttpError, localReply } from "./offline/demo";
+import { bundledVillage, localReply } from "./offline/bundled";
 import { setNet } from "./offline/net";
 
 /**
  * Where the Minchu cloud lives. Set at build time with EXPO_PUBLIC_ENGINE_URL (or `extra.engineUrl`
  * in app.json). In development the Expo dev server's machine is used. An empty value means "no
- * server": the app then runs offline (saved data) or in demo mode.
+ * server": the app then shows only what it has saved on the phone.
  */
 export function defaultEngineUrl(): string {
   const env = process.env.EXPO_PUBLIC_ENGINE_URL;
@@ -21,7 +21,6 @@ export function defaultEngineUrl(): string {
 }
 
 let base = defaultEngineUrl();
-let demoMode = false;
 
 export function setEngineUrl(url: string) {
   base = url.trim().replace(/\/$/, "");
@@ -32,14 +31,6 @@ export function engineUrl() {
 }
 
 export const hasEngine = () => base.length > 0;
-
-/** Demo mode: every call is answered by the on-device engine instead of the network. */
-export function setDemoMode(on: boolean) {
-  demoMode = on;
-  setNet({ demo: on });
-}
-
-export const isDemoMode = () => demoMode;
 
 export function wsUrl(topics: string[]) {
   return `${base.replace(/^http/, "ws")}/ws?topics=${encodeURIComponent(topics.join(","))}`;
@@ -137,14 +128,6 @@ async function offlineFallback<T>(method: string, path: string, body: unknown): 
 }
 
 async function request<T>(method: string, path: string, body?: unknown, timeoutMs = 12000): Promise<T> {
-  if (demoMode) {
-    try {
-      return (await demoHandle(method, path, body)) as T;
-    } catch (e) {
-      if (e instanceof HttpError) throw new ApiError(e.status, e.message);
-      throw e;
-    }
-  }
   try {
     const out = await rawRequest<T>(method, path, body, timeoutMs);
     setNet({ cloud: "online", lastOk: Date.now(), usingCache: false });
@@ -179,7 +162,7 @@ let flushing = false;
 
 /** Send everything that was saved while offline. Safe to call any time. */
 export async function flushOutbox(): Promise<number> {
-  if (demoMode || flushing || !base) return 0;
+  if (flushing || !base) return 0;
   flushing = true;
   let sent = 0;
   try {
@@ -219,7 +202,6 @@ export interface Person {
   channels: string[];
   keypad_phone: boolean;
   is_synthetic: boolean;
-  is_demo: boolean;
   notes: string;
   village?: string;
   village_kn?: string;

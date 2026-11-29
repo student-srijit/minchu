@@ -2,9 +2,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Haptics from "expo-haptics";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
-import { api, audioUrl, defaultEngineUrl, engineUrl, flushOutbox, hasEngine, setDemoMode, setEngineUrl, wsUrl, type CellT, type RespondResult, type VillageDetail } from "./api";
+import { api, audioUrl, defaultEngineUrl, engineUrl, flushOutbox, hasEngine, setEngineUrl, wsUrl, type CellT, type RespondResult, type VillageDetail } from "./api";
 import { playUrl, stopAudio } from "./audio";
-import { demo } from "./offline/demo";
 import { setNet } from "./offline/net";
 import { speak } from "./speech";
 import { notifyNow, registerPush, setupNotifications } from "./notify";
@@ -19,8 +18,6 @@ export interface Settings {
   personName: string;
   villageId: number | null;
   language: string;
-  /** run on the built-in demo engine (no server needed) */
-  demo: boolean;
 }
 
 export interface LiveState {
@@ -36,7 +33,7 @@ export interface LiveState {
   strikesNearby: number;
   feed: { ts: string; text: string; severity: string }[];
   /** where the numbers come from */
-  source: "cloud" | "demo" | null;
+  source: "cloud" | null;
   /** when the data was last confirmed by the cloud (ms) */
   savedAt: number | null;
   /** true while showing the last saved state because the cloud is unreachable */
@@ -109,7 +106,7 @@ const ALERT_TITLE: Record<string, string> = {
 };
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [settings, setSettings] = useState<Settings>({ engineUrl: defaultEngineUrl(), mode: null, personId: null, personName: "", villageId: null, language: "kn", demo: false });
+  const [settings, setSettings] = useState<Settings>({ engineUrl: defaultEngineUrl(), mode: null, personId: null, personName: "", villageId: null, language: "kn" });
   const [loaded, setLoaded] = useState(false);
   const [live, setLive] = useState<LiveState>(EMPTY_LIVE);
   const [villageState, setVillage] = useState<VillageDetail | null>(null);
@@ -138,16 +135,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {
         const raw = await AsyncStorage.getItem(KEY);
         if (raw) {
-          const s = { ...settingsRef.current, ...JSON.parse(raw) } as Settings;
+          const saved = JSON.parse(raw) as Partial<Settings> & { demo?: boolean };
+          // 1.0 builds had an offline demo mode; its saved identity does not exist on the server, so start over
+          if (saved.demo) throw new Error("legacy demo settings");
+          const s = { ...settingsRef.current, ...saved } as Settings;
           if (!s.engineUrl) s.engineUrl = defaultEngineUrl();
           setEngineUrl(s.engineUrl);
-          setDemoMode(!!s.demo);
           setSettings(s);
         }
       } catch {
         /* first run */
       }
-      if (!hasEngine() && !settingsRef.current.demo) setNet({ cloud: "offline" });
+      if (!hasEngine()) setNet({ cloud: "offline" });
       setLoaded(true);
       setupNotifications();
     })();
@@ -156,16 +155,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const update = useCallback(async (patch: Partial<Settings>) => {
     const next = { ...settingsRef.current, ...patch };
     if (patch.engineUrl !== undefined) setEngineUrl(next.engineUrl);
-    if (patch.demo !== undefined) setDemoMode(next.demo);
     settingsRef.current = next;
     setSettings(next);
     await AsyncStorage.setItem(KEY, JSON.stringify(next));
   }, []);
 
   const reset = useCallback(async () => {
-    const next: Settings = { engineUrl: settingsRef.current.engineUrl, mode: null, personId: null, personName: "", villageId: null, language: "kn", demo: false };
-    setDemoMode(false);
-    demo.stop();
+    const next: Settings = { engineUrl: settingsRef.current.engineUrl, mode: null, personId: null, personName: "", villageId: null, language: "kn" };
     settingsRef.current = next;
     setSettings(next);
     setVillage(null);
@@ -190,8 +186,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // ---------- push token (dev builds only) ----------
   useEffect(() => {
-    if (settings.personId && !settings.demo) registerPush(settings.personId);
-  }, [settings.personId, settings.demo]);
+    if (settings.personId) registerPush(settings.personId);
+  }, [settings.personId]);
 
   // ---------- alerts ----------
   const raise = useCallback((a: Omit<IncomingAlert, "id" | "responded" | "reply">) => {
@@ -284,35 +280,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       liveRef.current = { ...liveRef.current, ...p };
       dirty.current = true;
     };
-
-    // ----- demo mode: the storm runs on this phone, no network involved
-    if (settings.demo) {
-      patch({ connected: true, source: "demo", simMode: "sim", scenario: "Demo storm on this phone", stale: false });
-      demo.start({
-        villageId: vid,
-        personId: pid,
-        mode: settings.mode,
-        lang: settings.language,
-        sink: {
-          patch: (p) => patch({ ...p, level: p.level as Level, alertedLevel: p.alertedLevel as Level, t: new Date().toISOString(), savedAt: Date.now() }),
-          event: (text, severity) => patch({ feed: [{ ts: new Date().toISOString(), text, severity }, ...liveRef.current.feed].slice(0, 20) }),
-          alert: (a) => raise({ kind: a.kind, level: a.level, text: a.text, lang: a.lang, audioUrl: null, deliveryId: a.deliveryId }),
-          bump: () => setCheckonTick((t) => t + 1),
-        },
-      });
-      const flushDemo = setInterval(() => {
-        if (dirty.current) {
-          dirty.current = false;
-          setLive(liveRef.current);
-        }
-      }, 500);
-      return () => {
-        clearInterval(flushDemo);
-        demo.stop();
-        liveRef.current = EMPTY_LIVE;
-        setLive(EMPTY_LIVE);
-      };
-    }
 
     // ----- cloud: show the last saved state straight away (marked as out of date) until the live connection is up
     AsyncStorage.getItem(LIVE_KEY + vid)
@@ -441,7 +408,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       liveRef.current = EMPTY_LIVE;
       setLive(EMPTY_LIVE);
     };
-  }, [loaded, settings.mode, settings.villageId, settings.personId, settings.engineUrl, settings.demo, settings.language, raise, syncPending]);
+  }, [loaded, settings.mode, settings.villageId, settings.personId, settings.engineUrl, settings.language, raise, syncPending]);
 
   const value = useMemo<Ctx>(
     () => ({ settings, loaded, update, reset, live, village, refreshVillage, alert, lastAlert, dismissAlert, syncPending, respond, replay, checkonTick }),

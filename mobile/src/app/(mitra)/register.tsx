@@ -65,7 +65,7 @@ export default function Register() {
         One keypad phone number is enough. No app or smartphone needed. {count ? `${count} registered this session.` : ""}
       </T>
       <Card style={{ gap: 12 }}>
-        <Field label="Name" value={name} onChangeText={setName} placeholder="Basamma" />
+        <Field label="Name" value={name} onChangeText={setName} placeholder="e.g. Yellamma" />
         <Field label="ಹೆಸರು (Kannada, optional)" value={nameKn} onChangeText={setNameKn} placeholder="ಬಸಮ್ಮ" />
         <Field label="Mobile number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="98xxx xxxxx" />
         <VillageSearch selected={village} onSelect={setPicked} />

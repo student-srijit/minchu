@@ -4,8 +4,6 @@ import { useSyncExternalStore } from "react";
 export interface NetState {
   /** is the Minchu cloud reachable right now? */
   cloud: "unknown" | "online" | "offline";
-  /** running on the built-in demo engine (no server needed) */
-  demo: boolean;
   /** actions saved on the phone, waiting to be sent */
   queued: number;
   /** last time a request to the cloud succeeded */
@@ -14,7 +12,7 @@ export interface NetState {
   usingCache: boolean;
 }
 
-let state: NetState = { cloud: "unknown", demo: false, queued: 0, lastOk: null, usingCache: false };
+let state: NetState = { cloud: "unknown", queued: 0, lastOk: null, usingCache: false };
 const subs = new Set<() => void>();
 
 export const getNet = () => state;

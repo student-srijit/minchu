@@ -2,8 +2,8 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, Pressable, Text, View } from "react-native";
 import Icon from "@/components/Icon";
-import { Btn, Card, Chip, Field, Kicker, Row, Screen, T } from "@/components/ui";
 import SceneBanner from "@/components/SceneBanner";
+import { Btn, Card, Chip, Field, Kicker, Row, Screen, T } from "@/components/ui";
 import VillageSearch from "@/components/VillageSearch";
 import { api, engineUrl, ensureAppChannel, hasEngine, pingCloud, setEngineUrl, type Person, type VillageHit } from "@/lib/api";
 import { useApp, type Mode } from "@/lib/store";
@@ -20,16 +20,13 @@ export default function Onboarding() {
   const [serverUrl, setServerUrl] = useState("");
   const [serverErr, setServerErr] = useState("");
 
-  /** Reach the Minchu cloud; if it cannot be reached the user can still continue in demo mode. */
+  /** Reach the Minchu cloud. Setting up (registering with a village) needs the server once. */
   async function connect(next: Mode) {
     setStep("connect");
     setChecking(true);
-    const h = hasEngine() ? await pingCloud(7000) : null;
+    const h = hasEngine() ? await pingCloud(20000) : null; // a sleeping free server can take a while to wake
     setChecking(false);
-    if (h) {
-      await update({ demo: false });
-      setStep(next);
-    }
+    if (h) setStep(next);
   }
 
   /** For district offices running their own server: connect to a typed address. */
@@ -40,20 +37,15 @@ export default function Onboarding() {
     setChecking(true);
     setServerErr("");
     setEngineUrl(url);
-    const h = await pingCloud(7000);
+    const h = await pingCloud(20000);
     setChecking(false);
     if (h) {
-      await update({ engineUrl: url, demo: false });
+      await update({ engineUrl: url });
       setStep(next);
     } else {
       setEngineUrl(prev);
       setServerErr("Cannot connect to that address.");
     }
-  }
-
-  async function enterDemo(next: Mode) {
-    await update({ demo: true });
-    setStep(next);
   }
 
   return (
@@ -98,7 +90,6 @@ export default function Onboarding() {
             </Pressable>
           ))}
           <Btn variant="primary" size="lg" title="Continue · ಮುಂದುವರಿಸಿ" onPress={() => connect(mode)} />
-          <Btn variant="ghost" title="No internet? Try the offline demo · ಆಫ್‌ಲೈನ್ ಡೆಮೋ" onPress={() => enterDemo(mode)} />
         </>
       )}
 
@@ -107,21 +98,22 @@ export default function Onboarding() {
           {checking ? (
             <Row>
               <ActivityIndicator color={C.bolt} />
-              <T color={C.muted}>Connecting to Minchu… · ಸಂಪರ್ಕಿಸುತ್ತಿದೆ</T>
+              <T color={C.muted} style={{ flex: 1, minWidth: 0 }}>
+                Connecting to Minchu… the server can take up to a minute to wake. · ಸಂಪರ್ಕಿಸುತ್ತಿದೆ
+              </T>
             </Row>
           ) : (
             <>
-              <Kicker>{hasEngine() ? "Can't reach Minchu right now" : "Offline demo"}</Kicker>
+              <Kicker>No connection · ಸಂಪರ್ಕ ಇಲ್ಲ</Kicker>
               <T color={C.muted}>
                 {hasEngine()
-                  ? "There is no internet, or the Minchu server is not reachable. You can still use the app: the offline demo runs a practice storm on your phone. Real alerts need a connection."
-                  : "This copy of the app is not linked to a Minchu server, so it opens in offline demo mode: a practice storm runs on your phone with no internet."}
+                  ? "Setting up needs the internet once, so Minchu can register you with your village. Check your connection and try again. After that the app keeps working offline."
+                  : "This copy of the app is not linked to a Minchu server, so it cannot be set up. Use the server address below, or install the latest release."}
               </T>
               <T kn size={13} color={C.faint}>
-                ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದಿದ್ದರೂ ಡೆಮೋ ಬಳಸಬಹುದು.
+                ಮೊದಲ ಬಾರಿ ನೋಂದಣಿಗೆ ಇಂಟರ್ನೆಟ್ ಬೇಕು. ನಂತರ ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದಿದ್ದರೂ ಕೆಲಸ ಮಾಡುತ್ತದೆ.
               </T>
-              <Btn variant="primary" size="lg" title="Use offline demo · ಡೆಮೋ" onPress={() => enterDemo(mode)} />
-              {hasEngine() ? <Btn variant="ghost" title="Try again" onPress={() => connect(mode)} /> : null}
+              {hasEngine() ? <Btn variant="primary" size="lg" title="Retry · ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ" onPress={() => connect(mode)} /> : null}
               <Btn variant="ghost" title="Back" onPress={() => setStep("mode")} />
               <Chip label={showServer ? "Hide server address" : "Advanced · server address"} onPress={() => setShowServer((v) => !v)} />
               {showServer ? (
@@ -143,6 +135,11 @@ export default function Onboarding() {
 }
 
 function MitraPick({ onBack }: { onBack: () => void }) {
+  const [registering, setRegistering] = useState(false);
+  return registering ? <VolunteerRegister onBack={() => setRegistering(false)} /> : <VolunteerList onBack={onBack} onRegister={() => setRegistering(true)} />;
+}
+
+function VolunteerList({ onBack, onRegister }: { onBack: () => void; onRegister: () => void }) {
   const { update } = useApp();
   const [q, setQ] = useState("");
   const [people, setPeople] = useState<Person[]>([]);
@@ -175,7 +172,7 @@ function MitraPick({ onBack }: { onBack: () => void }) {
 
   return (
     <Card style={{ gap: 12 }}>
-      <Kicker>Pick yourself · ನಿಮ್ಮ ಹೆಸರು</Kicker>
+      <Kicker>Already a volunteer? Pick yourself · ನಿಮ್ಮ ಹೆಸರು</Kicker>
       <Field value={q} onChangeText={setQ} placeholder="Search volunteers by name" autoCorrect={false} />
       {err ? <T color="#ff8a8b" size={12}>{err}</T> : null}
       {people.map((p) => (
@@ -191,11 +188,67 @@ function MitraPick({ onBack }: { onBack: () => void }) {
               {p.village} · {p.taluk} {p.notes ? `· ${p.notes}` : ""}
             </T>
           </View>
-          {p.is_demo ? <Chip label="demo" tone="warn" /> : p.is_synthetic ? <Chip label="simulated" /> : null}
           {saving === p.id ? <T color={C.bolt}>…</T> : <Icon name="chevron" size={16} color={C.faint} />}
         </Pressable>
       ))}
-      {!people.length && !err ? <T color={C.faint} size={12}>No volunteers found. Try searching a name.</T> : null}
+      {!people.length && !err ? <T color={C.faint} size={12}>{q.trim() ? "No volunteer with that name." : "No volunteers are registered yet."}</T> : null}
+      <Btn variant="primary" title="New volunteer? Register · ನೋಂದಣಿ" onPress={onRegister} />
+      <Btn variant="ghost" title="Back" onPress={onBack} />
+    </Card>
+  );
+}
+
+function VolunteerRegister({ onBack }: { onBack: () => void }) {
+  const { update } = useApp();
+  const [village, setVillage] = useState<VillageHit | null>(null);
+  const [name, setName] = useState("");
+  const [nameKn, setNameKn] = useState("");
+  const [phone, setPhone] = useState("");
+  const [lang, setLang] = useState("kn");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  async function register() {
+    if (!village || !name.trim()) return setErr("Enter your name and pick your village");
+    const digits = phone.replace(/\D/g, "");
+    if (phone.trim() && digits.length < 10) return setErr("Enter a 10-digit mobile number, or leave it empty");
+    setBusy(true);
+    setErr("");
+    try {
+      const p = await api.post<Person>("/api/people", {
+        name: name.trim(),
+        name_kn: nameKn.trim(),
+        phone: phone.trim(),
+        village_id: village.id,
+        language: lang,
+        role: "volunteer",
+        channels: phone.trim() ? ["app", "sms"] : ["app"],
+        keypad_phone: false,
+        notes: "Self-registered volunteer in the Minchu app",
+      });
+      await update({ mode: "mitra", personId: p.id, personName: p.name, villageId: village.id, language: lang });
+      router.replace("/home");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card style={{ gap: 12 }}>
+      <Kicker>New volunteer · ಹೊಸ ಮಿತ್ರ</Kicker>
+      <VillageSearch selected={village} onSelect={setVillage} />
+      <Field label="Your name · ನಿಮ್ಮ ಹೆಸರು" value={name} onChangeText={setName} placeholder="Your name" />
+      <Field label="ಹೆಸರು (Kannada, optional)" value={nameKn} onChangeText={setNameKn} placeholder="ಕನ್ನಡದಲ್ಲಿ" />
+      <Field label="Mobile number (optional, for SMS)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="98xxx xxxxx" />
+      <Row style={{ flexWrap: "wrap" }}>
+        {LANGS.map((l) => (
+          <Chip key={l.key} label={l.label} active={lang === l.key} onPress={() => setLang(l.key)} />
+        ))}
+      </Row>
+      {err ? <T color="#ff8a8b" size={12}>{err}</T> : null}
+      <Btn variant="primary" size="lg" title="Register as volunteer · ನೋಂದಣಿ" loading={busy} onPress={register} />
       <Btn variant="ghost" title="Back" onPress={onBack} />
     </Card>
   );
@@ -206,23 +259,8 @@ function FarmerPick({ onBack }: { onBack: () => void }) {
   const [village, setVillage] = useState<VillageHit | null>(null);
   const [name, setName] = useState("");
   const [lang, setLang] = useState("kn");
-  const [existing, setExisting] = useState<Person[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-
-  useEffect(() => {
-    if (!village) return;
-    api
-      .get<{ items: Person[] }>(`/api/people?village_id=${village.id}&real=true&limit=20`)
-      .then((r) => setExisting(r.items.filter((p) => p.role !== "volunteer")))
-      .catch(() => setExisting([]));
-  }, [village]);
-
-  async function finish(personId: number, personName: string, language: string) {
-    if (!village) return;
-    await update({ mode: "farmer", personId, personName, villageId: village.id, language });
-    router.replace("/farmer");
-  }
 
   async function register() {
     if (!village || !name.trim()) return setErr("Enter your name and pick your village");
@@ -230,7 +268,8 @@ function FarmerPick({ onBack }: { onBack: () => void }) {
     setErr("");
     try {
       const p = await api.post<Person>("/api/people", { name: name.trim(), village_id: village.id, language: lang, role: "farmer", channels: ["app"], keypad_phone: false, notes: "Self-registered in the Minchu app" });
-      await finish(p.id, p.name, lang);
+      await update({ mode: "farmer", personId: p.id, personName: p.name, villageId: village.id, language: lang });
+      router.replace("/farmer");
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Failed");
     } finally {
@@ -242,21 +281,9 @@ function FarmerPick({ onBack }: { onBack: () => void }) {
     <Card style={{ gap: 12 }}>
       <Kicker>Your village · ನಿಮ್ಮ ಊರು</Kicker>
       <VillageSearch selected={village} onSelect={setVillage} />
-      {village && existing.length > 0 ? (
-        <View style={{ gap: 8 }}>
-          <T size={12} color={C.muted}>
-            Already registered here? Tap your name:
-          </T>
-          <Row style={{ flexWrap: "wrap" }}>
-            {existing.map((p) => (
-              <Chip key={p.id} label={`${p.name}${p.is_demo ? " (demo)" : ""}`} onPress={() => ensureAppChannel(p).then(() => finish(p.id, p.name, p.language))} />
-            ))}
-          </Row>
-        </View>
-      ) : null}
       {village ? (
         <>
-          <Field label="Your name · ನಿಮ್ಮ ಹೆಸರು" value={name} onChangeText={setName} placeholder="Basamma" />
+          <Field label="Your name · ನಿಮ್ಮ ಹೆಸರು" value={name} onChangeText={setName} placeholder="Your name" />
           <Row style={{ flexWrap: "wrap" }}>
             {LANGS.map((l) => (
               <Chip key={l.key} label={l.label} active={lang === l.key} onPress={() => setLang(l.key)} />

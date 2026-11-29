@@ -2,7 +2,6 @@ import { router } from "expo-router";
 import { Text, useWindowDimensions, View } from "react-native";
 import Icon from "@/components/Icon";
 import LevelCard from "@/components/LevelCard";
-import DemoBar from "@/components/DemoBar";
 import Radar from "@/components/Radar";
 import SceneBanner from "@/components/SceneBanner";
 import TopBar from "@/components/TopBar";
@@ -19,8 +18,7 @@ export default function MitraHome() {
   return (
     <Screen>
       <TopBar title="Minchu Mitra" kn="ಮಿಂಚು ಮಿತ್ರ" />
-      <DemoBar />
-      <SceneBanner level={level} />
+      <SceneBanner level={level} stale={live.stale} />
       <LevelCard level={level} eta={live.eta} village={village?.name} villageKn={village?.name_kn} stale={live.stale} />
 
       {(level === "warning" || level === "danger") && (

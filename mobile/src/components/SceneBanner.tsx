@@ -14,13 +14,13 @@ const CAPTIONS = {
 };
 
 /** Illustrated village scene that follows the live threat level. */
-export default function SceneBanner({ level, caption = true }: { level: Level; caption?: boolean }) {
+export default function SceneBanner({ level, caption = true, stale = false }: { level: Level; caption?: boolean; stale?: boolean }) {
   const key = level === "danger" ? "danger" : level === "warning" || level === "watch" ? "storm" : "clear";
   const c = CAPTIONS[key];
   return (
     <View style={s.wrap}>
       <Image source={SCENES[key]} style={s.img} resizeMode="cover" accessibilityLabel={c.en} />
-      {caption ? (
+      {caption && !(stale && key === "clear") ? ( // offline, a saved "all quiet" must not be captioned as if it were live
         <View style={s.cap}>
           <Text style={s.kn}>{c.kn}</Text>
           <Text style={s.en}>{c.en}</Text>

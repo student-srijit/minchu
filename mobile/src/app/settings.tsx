@@ -18,18 +18,14 @@ export default function Settings() {
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const state = net.demo ? { color: C.bolt, text: "Demo mode · practice storm on this phone" } : net.cloud === "online" ? { color: C.good, text: "Connected to the Minchu cloud" } : net.cloud === "offline" ? { color: C.danger, text: "Offline · showing saved data" } : { color: C.faint, text: "Checking…" };
+  const state = net.cloud === "online" ? { color: C.good, text: "Connected to the Minchu cloud" } : net.cloud === "offline" ? { color: C.danger, text: "Offline · showing saved data" } : { color: C.faint, text: "Checking…" };
 
-  async function goLive() {
+  async function check() {
     setBusy(true);
     setStatus(null);
     const h = hasEngine() ? await pingCloud(7000) : null;
-    if (h) {
-      await update({ demo: false });
-      setStatus({ ok: true, text: `Connected · ${h.villages.toLocaleString("en-IN")} villages` });
-    } else {
-      setStatus({ ok: false, text: hasEngine() ? "Cannot reach the Minchu cloud. Check your internet and try again." : "This app is not linked to a Minchu server yet. Open Advanced to add one." });
-    }
+    setStatus(h ? { ok: true, text: `Connected · ${h.villages.toLocaleString("en-IN")} villages · ${h.mode === "live" ? "live weather" : "drill"} mode` } : { ok: false, text: hasEngine() ? "Cannot reach the Minchu cloud. Check your internet and try again." : "This app is not linked to a Minchu server. Open Advanced to add one." });
+    if (h) void flushOutbox();
     setBusy(false);
   }
 
@@ -40,8 +36,8 @@ export default function Settings() {
     setEngineUrl(url);
     const h = await pingCloud(7000);
     if (h) {
-      await update({ engineUrl: url.trim().replace(/\/$/, ""), demo: false });
-      setStatus({ ok: true, text: `Connected · ${h.villages.toLocaleString("en-IN")} villages · ${h.mode} mode` });
+      await update({ engineUrl: url.trim().replace(/\/$/, "") });
+      setStatus({ ok: true, text: `Connected · ${h.villages.toLocaleString("en-IN")} villages · ${h.mode === "live" ? "live weather" : "drill"} mode` });
     } else {
       setEngineUrl(prev);
       setStatus({ ok: false, text: "Cannot connect to that address." });
@@ -79,11 +75,7 @@ export default function Settings() {
             {status.text}
           </T>
         ) : null}
-        {net.demo ? (
-          <Btn variant="primary" title="Use live data" loading={busy} onPress={goLive} />
-        ) : (
-          <Btn variant="ghost" title="Try the offline demo" onPress={() => update({ demo: true })} />
-        )}
+        <Btn variant="ghost" title="Check connection" loading={busy} onPress={check} />
         <T size={12} color={C.faint}>
           The app keeps working without internet: it shows the last saved information, reads alerts aloud with the phone&apos;s own voice, and sends your &quot;I&apos;m safe&quot; and reports as soon as you are back online.
         </T>
@@ -125,9 +117,9 @@ export default function Settings() {
           Minchu (ಮಿಂಚು, “lightning”) is a last-mile lightning early-warning system for rural Karnataka: storm nowcasting, Kannada voice calls to any phone, press-1-if-safe confirmations, volunteer check-ons and village beacons.
         </T>
         <T size={12} color={C.faint}>
-          Version {Constants.expoConfig?.version ?? "1.0.0"} · Village data © OpenStreetMap contributors
+          Version {Constants.expoConfig?.version ?? "1.1.0"} · Village data © OpenStreetMap contributors
         </T>
-        {hasEngine() && !net.demo && settings.engineUrl.includes(":8000") ? (
+        {hasEngine() && settings.engineUrl.includes(":8000") ? (
           <Btn variant="ghost" size="sm" title="Open web command centre" onPress={() => Linking.openURL(settings.engineUrl.replace(":8000", ":3000") + "/dashboard")} />
         ) : null}
       </Card>

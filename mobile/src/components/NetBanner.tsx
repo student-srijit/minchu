@@ -1,8 +1,8 @@
 import { router } from "expo-router";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text } from "react-native";
 import { useNet } from "@/lib/offline/net";
 import { useApp } from "@/lib/store";
-import { C, R } from "@/lib/theme";
+import { R } from "@/lib/theme";
 
 function ago(ms: number | null): string {
   if (!ms) return "";
@@ -13,19 +13,10 @@ function ago(ms: number | null): string {
   return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
 }
 
-/** Tells the user, honestly, when they are offline (showing saved data) or in demo mode. */
+/** Tells the user, honestly, when they are offline (showing saved data). */
 export default function NetBanner() {
   const net = useNet();
   const { live, settings } = useApp();
-
-  if (net.demo) {
-    return (
-      <View style={{ backgroundColor: "#1c1708", borderColor: "#5a4a12", borderWidth: 1, borderRadius: R.md, paddingHorizontal: 12, paddingVertical: 8 }}>
-        <Text style={{ color: C.bolt, fontWeight: "800", fontSize: 12, letterSpacing: 0.6 }}>DEMO MODE · ಡೆಮೋ</Text>
-        <Text style={{ color: "#d9c97a", fontSize: 12, marginTop: 2 }}>A practice storm is running on this phone. No internet needed. Real alerts need a connection.</Text>
-      </View>
-    );
-  }
 
   if (!settings.mode) return null;
   // an open live connection means we are online, whatever a single failed request said
