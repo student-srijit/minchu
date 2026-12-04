@@ -98,7 +98,7 @@ class Settings:
     # Groq (free tier): officer situation brief and storm report, Kannada/Hindi/Telugu speech-to-text
     # (Whisper) and "Ask Minchu" safety answers. Alerts never depend on it: they use fixed templates.
     groq_key: str = field(default_factory=lambda: os.environ.get("GROQ_API_KEY", ""))
-    groq_model: str = field(default_factory=lambda: os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile"))
+    groq_model: str = field(default_factory=lambda: os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b"))
     # Web Push (free). VAPID_PRIVATE_KEY is optional: without it a key is generated once and kept in the database.
     vapid_private_key: str = field(default_factory=lambda: os.environ.get("VAPID_PRIVATE_KEY", ""))
     vapid_subject: str = field(default_factory=lambda: os.environ.get("VAPID_SUBJECT", "https://github.com/student-srijit/minchu"))

@@ -31,8 +31,8 @@ _models: list[str] | None = None  # model ids this key can use (cached after the
 _picked: str | None = None  # the model we switched to when the configured one was retired
 
 # Best Llama chat model first. Anything else that looks like a chat model is the last resort.
-PREFERRED = ("llama-3.3-70b", "llama-4-maverick", "llama-4-scout", "llama-3.1-70b", "llama-3.1-8b")
-NOT_CHAT = ("guard", "whisper", "tts", "playai", "distil", "tool-use", "compound", "embed")
+PREFERRED = ("gpt-oss-120b", "llama-3.3-70b", "llama-4-maverick", "qwen3", "gpt-oss-20b", "llama-4-scout", "llama-3.1-70b", "llama-3.1-8b")
+NOT_CHAT = ("guard", "safeguard", "whisper", "tts", "orpheus", "playai", "distil", "tool-use", "compound", "embed", "allam")
 STT_LANGS = {"kn", "hi", "te", "en"}
 
 
@@ -42,7 +42,7 @@ def available() -> bool:
 
 def _is_chat(model_id: str) -> bool:
     m = model_id.lower()
-    return ("llama" in m) and not any(x in m for x in NOT_CHAT)
+    return not any(x in m for x in NOT_CHAT)
 
 
 def _pick(ids: list[str]) -> str | None:
@@ -116,6 +116,15 @@ def _model_gone(r: httpx.Response) -> bool:
     return r.status_code == 400 and any(x in r.text.lower() for x in ("decommission", "model_not_found", "does not exist", "no longer supported"))
 
 
+def _payload(model: str, system: str, user: str, max_tokens: int, temperature: float) -> dict[str, Any]:
+    body: dict[str, Any] = {"model": model, "max_tokens": max_tokens, "temperature": temperature, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+    if "gpt-oss" in model.lower():
+        # reasoning models spend tokens thinking before they answer: keep that short and leave room for the reply
+        body["reasoning_effort"] = "low"
+        body["max_tokens"] = max_tokens + 600
+    return body
+
+
 async def _chat(system: str, user: str, *, max_tokens: int, temperature: float = 0.3, timeout: float = 30.0) -> str | None:
     """One chat completion. If the model has been retired (404 / decommissioned) the best available Llama chat model is
     looked up once from /models and used instead, so a stale GROQ_MODEL cannot break the feature. May raise."""
@@ -126,7 +135,7 @@ async def _chat(system: str, user: str, *, max_tokens: int, temperature: float =
             "POST",
             "/chat/completions",
             timeout=timeout,
-            json={"model": model, "max_tokens": max_tokens, "temperature": temperature, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]},
+            json=_payload(model, system, user, max_tokens, temperature),
         )
         if attempt == 0 and _model_gone(r):
             new = _pick(await _load_models(force=True))
