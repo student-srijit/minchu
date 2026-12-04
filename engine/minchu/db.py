@@ -311,6 +311,31 @@ class EventLog(Base):
         }
 
 
+class KeyValue(Base):
+    """Tiny persistent settings store (for example the auto-generated Web Push VAPID key)."""
+
+    __tablename__ = "kv"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+
+
+class PushSubscription(Base):
+    """One browser's Web Push subscription. `endpoint`, `p256dh` and `auth` are secrets: never returned by any API."""
+
+    __tablename__ = "push_subscriptions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id"), index=True)
+    endpoint: Mapped[str] = mapped_column(String(600), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(100))
+    user_agent: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    last_ok_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    fail_count: Mapped[int] = mapped_column(Integer, default=0)
+
+
 _PG_URL = re.compile(r"postgres(?:ql)?(?:\+\w+)?://[^\s'\"]+", re.I)
 
 

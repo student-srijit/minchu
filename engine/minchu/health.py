@@ -122,6 +122,19 @@ async def check_expo_push() -> tuple[bool | None, str]:
         return False, f"HTTP {r.status_code}: {r.text[:120]}"
 
 
+async def check_webpush() -> tuple[bool | None, str]:
+    """Web Push needs pywebpush and a VAPID key; it never contacts a push service until someone subscribes."""
+    from . import db, webpush
+
+    if not webpush.available():
+        return False, "pywebpush is not installed"
+    info = await asyncio.to_thread(webpush.status_summary)
+    note = ""
+    if info["source"] == "database" and not db.is_persistent():
+        note = "; the generated key is stored in the SQLite file and is lost on restart: set DATABASE_URL (Postgres) or VAPID_PRIVATE_KEY"
+    return True, f"VAPID key from {'VAPID_PRIVATE_KEY' if info['source'] == 'env' else 'the database'}; {info['subscriptions']} browser subscription(s){note}"
+
+
 async def check_mqtt() -> tuple[bool | None, str]:
     import paho.mqtt.client as mqtt
 
@@ -214,6 +227,7 @@ CHECKS: list[tuple[str, str, str, bool, Callable[[], Awaitable[tuple[bool | None
     ("overpass", "OSM Overpass (data build)", "free", False, check_overpass),
     ("gtts", "Google Translate TTS (Kannada)", "free", False, check_gtts),
     ("expo_push", "Expo push service", "free", False, check_expo_push),
+    ("webpush", "Web Push (browser notifications)", "free", False, check_webpush),
     ("mqtt", "HiveMQ public MQTT broker", "free", False, check_mqtt),
     ("telegram", "Telegram Bot API", "free", True, check_telegram),
     ("groq", "Groq AI (brief, speech-to-text, Ask Minchu)", "free", True, check_groq),

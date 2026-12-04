@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
-import { AlarmClock, Bell, Check, CircleCheck, Database, Download, ExternalLink, Hand, Loader2, MessageCircleQuestion, Satellite, Send, Smartphone, TriangleAlert, Zap } from "lucide-react";
+import { AlarmClock, Bell, BellRing, Check, CircleCheck, Database, Download, ExternalLink, Hand, Loader2, MessageCircleQuestion, Satellite, Send, Smartphone, TriangleAlert, Zap } from "lucide-react";
 import { api } from "@/lib/api";
 import { useConfig, useIsAdmin } from "@/lib/config";
 import { cx, full } from "@/lib/format";
@@ -107,6 +107,7 @@ export default function JudgesPage() {
   const site = origin || SITE_FALLBACK;
   const groq = config?.integrations?.groq;
   const db = config?.integrations?.database;
+  const wp = config?.integrations?.webpush;
   const mode = health?.mode ?? config?.mode;
 
   const steps: { id: string; icon: typeof Zap; title: string; time: string; body: ReactNode; action?: ReactNode }[] = [
@@ -149,6 +150,23 @@ export default function JudgesPage() {
         <a href={tgUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold text-bolt hover:underline">
           t.me/{bot} <ExternalLink className="size-3.5" />
         </a>
+      ),
+    },
+    {
+      id: "webpush",
+      icon: BellRing,
+      title: "Get alerts on your phone, then watch a drill buzz it",
+      time: "1 minute",
+      body: (
+        <>
+          Open the Browser alerts page on your phone, register your village, allow notifications and send yourself a test. When the operator runs a drill, your phone shows a notification starting with <b className="text-text">DRILL</b> and two buttons: <b className="text-text">I&apos;m safe</b> and <b className="text-text">Need help</b>. No app and no account.{" "}
+          {wp ? (wp.enabled ? "Browser alerts are switched on for this server." : "Browser alerts are not switched on for this server right now.") : "The page tells you if this server has browser alerts switched on."} On iPhone, add the site to the Home Screen first.
+        </>
+      ),
+      action: (
+        <Link href="/alerts" className="inline-flex items-center gap-1.5 text-sm font-semibold text-bolt hover:underline">
+          Get alerts on this phone
+        </Link>
       ),
     },
     {
@@ -231,7 +249,8 @@ export default function JudgesPage() {
           <Tile label="Database" value={db ? (db.persistent ? "Persistent" : "Temporary") : "–"} tone={db ? (db.persistent ? "good" : "warn") : "neutral"} sub={db ? (db.persistent ? "registrations survive restarts" : "registrations are lost when the server restarts") : undefined} />
           <Tile label="Telegram bot" value={config ? (config.telegram_bot ? `@${config.telegram_bot}` : "Off") : "–"} tone={config?.telegram_bot ? "good" : config ? "warn" : "neutral"} />
           <Tile label="AI (Groq, free)" value={groq ? (groq.enabled ? "On" : "Off") : "–"} tone={groq?.enabled ? "good" : groq ? "warn" : "neutral"} sub={groq && !groq.enabled ? "answers come from the built-in guide" : undefined} />
-          <Tile label="Alerts reach people by" value="Telegram + app" sub="plus village sirens and volunteers" />
+          <Tile label="Browser alerts" value={wp ? (wp.enabled ? "On" : "Off") : "–"} tone={wp?.enabled ? "good" : wp ? "warn" : "neutral"} sub={wp?.enabled ? "no app needed" : wp ? "not switched on for this server" : undefined} />
+          <Tile label="Alerts reach people by" value="Telegram, app, browser" sub="plus village sirens and volunteers" />
         </div>
       </Panel>
 

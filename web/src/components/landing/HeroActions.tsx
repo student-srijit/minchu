@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { AlarmClock, ClipboardCheck, Download, MessageCircleQuestion, Satellite, Send, UserPlus } from "lucide-react";
+import { AlarmClock, BellRing, ClipboardCheck, Download, MessageCircleQuestion, Satellite, Send, UserPlus } from "lucide-react";
 import { useConfig } from "@/lib/config";
 
 export const APK_URL = "https://github.com/student-srijit/minchu/releases/latest/download/MinchuMitra.apk";
@@ -28,8 +28,11 @@ export default function HeroActions() {
         <Download className="size-4" /> Download the Android app
       </a>
       <div className="flex w-full flex-wrap gap-x-5 gap-y-2 text-sm">
-        <Link href="/clock" className="inline-flex items-center gap-1.5 font-semibold text-bolt hover:underline">
-          <AlarmClock className="size-4" /> Field safety clock: when to leave the field
+        <Link href="/alerts" className="inline-flex items-center gap-1.5 font-semibold text-bolt hover:underline">
+          <BellRing className="size-4" /> Get alerts in your browser, no app
+        </Link>
+        <Link href="/clock" className="inline-flex items-center gap-1.5 text-muted hover:text-text">
+          <AlarmClock className="size-4" /> Field safety clock
         </Link>
         <Link href="/ask" className="inline-flex items-center gap-1.5 text-muted hover:text-text">
           <MessageCircleQuestion className="size-4" /> Ask Minchu

@@ -86,6 +86,10 @@ def create_app() -> FastAPI:
     from .routes_ground import router as ground_router  # citizen ground truth: GET /api/ground
 
     app.include_router(ground_router)
+    from . import routes_webpush  # Web Push: browser notifications with one-tap I'm-safe buttons
+
+    routes_webpush.bind(core)
+    app.include_router(routes_webpush.router)
     app.state.core = core
     return app
 

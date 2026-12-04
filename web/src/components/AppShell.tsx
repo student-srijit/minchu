@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { AlarmClock, ChartColumn, ClipboardCheck, Database, FileText, LayoutDashboard, MessageCircleQuestion, Phone, QrCode, RadioTower, Settings, Users, Zap, MapPinned } from "lucide-react";
+import { AlarmClock, BellRing, ChartColumn, ClipboardCheck, Database, FileText, LayoutDashboard, MessageCircleQuestion, Phone, QrCode, RadioTower, Settings, Users, Zap, MapPinned } from "lucide-react";
 import { useConfig } from "@/lib/config";
 import { useEngine } from "@/lib/store";
 import { cx } from "@/lib/format";
@@ -17,6 +17,7 @@ const NAV: { href: string; label: string; icon: typeof Phone; demoOnly?: boolean
   { href: "/analytics", label: "Analytics", icon: ChartColumn },
   { href: "/reports", label: "Storm reports", icon: FileText },
   { href: "/join", label: "Join (QR)", icon: QrCode },
+  { href: "/alerts", label: "Browser alerts", icon: BellRing },
   { href: "/clock", label: "Field safety clock", icon: AlarmClock },
   { href: "/ask", label: "Ask Minchu", icon: MessageCircleQuestion },
   { href: "/data", label: "Open data", icon: Database },

@@ -8,6 +8,7 @@ brief, speech-to-text, "Ask Minchu") and DATABASE_URL (a free Postgres so data s
 
 from __future__ import annotations
 
+import importlib.util
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -98,6 +99,9 @@ class Settings:
     # (Whisper) and "Ask Minchu" safety answers. Alerts never depend on it: they use fixed templates.
     groq_key: str = field(default_factory=lambda: os.environ.get("GROQ_API_KEY", ""))
     groq_model: str = field(default_factory=lambda: os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile"))
+    # Web Push (free). VAPID_PRIVATE_KEY is optional: without it a key is generated once and kept in the database.
+    vapid_private_key: str = field(default_factory=lambda: os.environ.get("VAPID_PRIVATE_KEY", ""))
+    vapid_subject: str = field(default_factory=lambda: os.environ.get("VAPID_SUBJECT", "https://github.com/student-srijit/minchu"))
     groq_stt_model: str = field(default_factory=lambda: os.environ.get("GROQ_STT_MODEL", "whisper-large-v3"))
 
     # Google Translate text-to-speech (gTTS, free): the voice notes and in-app audio
@@ -193,6 +197,13 @@ class Settings:
                 "webhooks": bool(self.public_base_url),
             },
             "expo_push": {"enabled": True, "label": "Expo push (Mitra app)", "kind": "channel", "free": True},
+            "webpush": {
+                "enabled": importlib.util.find_spec("pywebpush") is not None,
+                "label": "Web Push (browser notifications)",
+                "kind": "channel",
+                "free": True,
+                "env": "VAPID_PRIVATE_KEY (optional)",
+            },
             "mqtt": {
                 "enabled": self.mqtt_enabled,
                 "label": f"MQTT beacons ({self.mqtt_host})",

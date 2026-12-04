@@ -12,12 +12,12 @@ import httpx
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 
-from . import ai, auth, ground, messages, tts
+from . import ai, auth, ground, messages, tts, webpush
 from .channels import twilio
 from .auth import Caller
 from .config import normalize_phone, settings
 from .core import FINAL, STATUS_RANK, Core
-from .db import Alert, Beacon, Delivery, EventLog, FieldReport, Person, Storm, Village, session_scope
+from .db import Alert, Beacon, Delivery, EventLog, FieldReport, Person, PushSubscription, Storm, Village, session_scope
 from .ratelimit import RateLimiter
 from .simulator import SCENARIOS
 
@@ -205,9 +205,12 @@ ALLOWED_CHANNELS = {"telegram", "app"}  # the free channels; a phone number alon
 DEMO_CHANNEL = "voice"  # the optional Twilio trial call: kept only for an approved demo number (MINCHU_DEMO_PHONE)
 
 
-def _channels(requested: list[str], phone: str) -> list[str]:
-    """Free channels as asked, plus the demo call when (and only when) the phone is an approved demo number."""
+def _channels(requested: list[str], phone: str, current: list[str] | None = None) -> list[str]:
+    """Free channels as asked, plus the demo call when (and only when) the phone is an approved demo number.
+    "webpush" is never asked for here: it is added by subscribing and kept while a subscription exists."""
     chans = [c for c in requested if c in ALLOWED_CHANNELS]
+    if current and "webpush" in current:
+        chans.append("webpush")
     if phone and twilio.is_approved(phone):
         chans.append(DEMO_CHANNEL)
     return chans
@@ -337,7 +340,7 @@ def patch_person(pid: int, body: PersonPatch, c: Caller = Depends(auth.caller)) 
         if "channels" in data or "phone" in data:
             phone = data.get("phone", p.phone)
             asked = data["channels"] if "channels" in data else [c for c in p.channel_list if c in ALLOWED_CHANNELS]
-            data["channels"] = ",".join(_channels(asked, phone)) or "app"
+            data["channels"] = ",".join(_channels(asked, phone, p.channel_list)) or "app"
         for k, val in data.items():
             setattr(p, k, val)
         # A person claimed from a real app/device becomes a real recipient. Their
@@ -356,6 +359,7 @@ def delete_person(pid: int) -> dict:
         if p.is_demo:
             raise HTTPException(400, "demo people cannot be deleted")
         s.query(Delivery).filter(Delivery.person_id == pid).delete()
+        s.query(PushSubscription).filter(PushSubscription.person_id == pid).delete()
         s.delete(p)
     return {"ok": True}
 
@@ -559,8 +563,16 @@ def _own_delivery(did: int, c: Caller) -> None:
 
 
 @router.post("/api/deliveries/{did}/respond")
-async def respond(did: int, body: RespondIn, c: Caller = Depends(auth.caller)) -> dict:
-    _own_delivery(did, c)
+async def respond(did: int, body: RespondIn, c: Caller = Depends(auth.caller), x_minchu_respond: str | None = Header(default=None)) -> dict:
+    # A Web Push notification's buttons carry a one-delivery token (X-Minchu-Respond): it works here and nowhere else.
+    if x_minchu_respond is not None and webpush.verify_respond_token(did, x_minchu_respond):
+        with session_scope() as s:
+            if s.get(Delivery, did) is None:
+                raise HTTPException(404, "delivery not found")
+    elif x_minchu_respond is not None and not (c.operator or c.person is not None):
+        raise HTTPException(403, "this answer link is not valid (expired, tampered, or for another message)")
+    else:
+        _own_delivery(did, c)
     reply = await core.respond(did, body.digit, via=body.via)
     audio = None
     if reply:

@@ -203,7 +203,7 @@ def test_verify_records_a_rejected_key_a_good_key_and_being_offline(monkeypatch)
 
 def test_integrations_report_groq_database_and_nothing_paid(client, monkeypatch):
     integ = client.get("/api/config").json()["integrations"]
-    assert set(integ) == {"open_meteo", "met_no", "osm", "esri_tiles", "database", "groq", "gtts", "telegram", "twilio", "expo_push", "mqtt"}
+    assert set(integ) == {"open_meteo", "met_no", "osm", "esri_tiles", "database", "groq", "gtts", "telegram", "twilio", "expo_push", "webpush", "mqtt"}
     assert all(v.get("free") for k, v in integ.items() if k != "twilio")  # everything is free except the optional trial
     assert integ["twilio"]["free"] is False and integ["twilio"]["trial"] is True and integ["twilio"]["enabled"] is False  # off by default
     assert integ["groq"]["enabled"] is False and integ["groq"]["env"] == "GROQ_API_KEY"

@@ -11,7 +11,9 @@ export const metadata: Metadata = {
   title: "Minchu · ಮಿಂಚು — the lightning alert that reaches the field",
   description:
     "Last-mile lightning early warning for rural Karnataka: storm nowcasting, free Telegram and app alerts with a Kannada voice note, I'm-safe confirmations, volunteer check-ons and village siren beacons.",
-  icons: { icon: "/icon.svg" },
+  icons: { icon: "/icon.svg", apple: "/icon-192.png" },
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "Minchu", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {

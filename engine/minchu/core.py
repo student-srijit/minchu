@@ -17,7 +17,7 @@ from typing import Any
 
 from sqlalchemy import select, update
 
-from . import ai, ground, messages, tts
+from . import ai, ground, messages, tts, webpush
 from .channels import push, twilio
 from .channels.mqtt import BeaconMqtt
 from .config import normalize_phone, settings
@@ -554,6 +554,8 @@ class Core:
                 routes.append(("telegram", "telegram"))
             elif c == "app":
                 routes.append(("app", "app"))
+            elif c == "webpush":
+                routes.append(("webpush", "webpush"))  # the browser subscriptions are resolved at dispatch time
         if p.telegram_chat_id and self.telegram is not None and ("telegram", "telegram") not in routes:
             routes.append(("telegram", "telegram"))
         return routes
@@ -861,6 +863,8 @@ class Core:
                     if d:
                         d.escalated = True
                 self.update_delivery(did, "failed", error="app not installed or not connected: ask them to register on Telegram or open the app")
+        elif prov == "webpush":
+            await webpush.deliver(self, did, info, v)  # delivered only if a push service answered 2xx; never raises
         else:
             self.update_delivery(did, "failed", error=f"no route for {prov}/{chan}")
 

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlarmClock, ArrowRight, Bell, Building2, Check, CloudLightning, Cpu, Database, FileText, Hand, Languages, MessageCircleQuestion, RadioTower, Satellite, Send, ShieldCheck, Smartphone, Users, X, Zap } from "lucide-react";
+import { AlarmClock, ArrowRight, Bell, BellRing, Building2, Check, CloudLightning, Cpu, Database, FileText, Hand, Languages, MessageCircleQuestion, RadioTower, Satellite, Send, ShieldCheck, Smartphone, Users, X, Zap } from "lucide-react";
 import { Logo } from "@/components/AppShell";
 import HeroVisual from "@/components/landing/HeroVisual";
 import HeroActions from "@/components/landing/HeroActions";
@@ -23,7 +23,7 @@ const STEPS = [
     icon: Send,
     title: "Reach",
     kn: "ತಲುಪು",
-    body: "A Telegram alert in Kannada, Hindi or Telugu, with a spoken voice note, names the nearest pucca building and its direction. The Minchu app speaks it aloud too. A village siren covers people without a smartphone.",
+    body: "A Telegram alert in Kannada, Hindi or Telugu, with a spoken voice note, names the nearest pucca building and its direction. The Minchu app and a browser notification (no install) reach people too. A village siren covers people without a smartphone.",
   },
   {
     icon: Hand,
@@ -72,6 +72,7 @@ export default function Home() {
           <a href="#how" className="hover:text-text">How it works</a>
           <a href="#basamma" className="hover:text-text">The farmer</a>
           <a href="#scale" className="hover:text-text">Scale</a>
+          <Link href="/alerts" className="hover:text-text">Browser alerts</Link>
           <Link href="/clock" className="hover:text-text">Safety clock</Link>
           <Link href="/ask" className="hover:text-text">Ask Minchu</Link>
           <Link href="/data" className="hover:text-text">Open data</Link>
@@ -192,9 +193,10 @@ export default function Home() {
               </div>
             ))}
           </div>
-          <div className="mt-6 grid gap-4 md:grid-cols-3">
+          <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             {[
               { icon: Send, t: "Telegram + voice note", d: "Free on any smartphone. A Kannada voice note, the nearest shelter and I'm safe / Need help buttons." },
+              { icon: BellRing, t: "Browser alerts, no app", d: "Allow notifications on the website and any Android phone shows the alert with I'm safe / Need help buttons. Free, nothing to install." },
               { icon: RadioTower, t: "Village beacon", d: "₹400 ESP32 siren + light for labourers, children and anyone without a phone." },
               { icon: Users, t: "Minchu Mitra app", d: "Volunteers get the check-on list, mark people safe, and report strikes and damage." },
             ].map(({ icon: Icon, t, d }) => (
@@ -301,6 +303,7 @@ export default function Home() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-xs text-faint md:px-8">
           <Logo />
           <nav className="flex gap-4 text-sm text-muted">
+            <Link href="/alerts" className="hover:text-text">Browser alerts</Link>
             <Link href="/clock" className="hover:text-text">Safety clock</Link>
             <Link href="/ask" className="hover:text-text">Ask Minchu</Link>
             <Link href="/data" className="hover:text-text">Open data</Link>

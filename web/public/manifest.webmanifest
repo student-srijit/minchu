@@ -1,0 +1,23 @@
+{
+  "name": "Minchu · ಮಿಂಚು",
+  "short_name": "Minchu",
+  "description": "Free lightning alerts for rural Karnataka: storm warnings, a field safety clock and one-tap I'm-safe answers.",
+  "id": "/",
+  "start_url": "/alerts/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0e13",
+  "theme_color": "#0a0e13",
+  "lang": "en",
+  "categories": ["weather", "utilities"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Field safety clock", "url": "/clock/" },
+    { "name": "Ask Minchu", "url": "/ask/" }
+  ]
+}

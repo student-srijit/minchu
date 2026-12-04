@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import Link from "next/link";
-import { Download, RadioTower, Send, Smartphone } from "lucide-react";
+import { BellRing, Download, RadioTower, Send, Smartphone } from "lucide-react";
 import { useConfig } from "@/components/dashboard/Controls";
 import { APK_URL } from "@/components/landing/HeroActions";
 import { Panel, Pill } from "@/components/ui";
@@ -43,6 +43,16 @@ export default function JoinPage() {
             <Pill tone="warn">Telegram not configured</Pill>
           </div>
         )}
+      </Panel>
+
+      <Panel kicker="Any Android phone · free" title={<span className="inline-flex items-center gap-1.5"><BellRing className="size-4 text-bolt" /> Browser alerts, no app</span>}>
+        <div className="space-y-3 text-sm text-muted">
+          <p>Register on this website and allow notifications. Your phone then shows a lightning alert with I&apos;m safe and Need help buttons, even when the page is closed. Nothing to install on Android Chrome (iPhone: add the site to the Home Screen first).</p>
+          <Link href="/alerts" className="inline-flex h-11 items-center gap-2 rounded-xl bg-bolt px-5 font-semibold text-bolt-ink hover:bg-[#ffe073]">
+            <BellRing className="size-4" /> Get alerts on this phone
+          </Link>
+          <p className="text-xs text-faint">The phone must be online to receive an alert. Practice alerts are marked DRILL.</p>
+        </div>
       </Panel>
 
       <Panel kicker="No smartphone? Still covered" title={<span className="inline-flex items-center gap-1.5"><RadioTower className="size-4 text-bolt" /> Siren + volunteer</span>}>
