@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Activity, CheckCircle2, CircleDashed, Loader2, XCircle } from "lucide-react";
+import { Activity, AlertTriangle, CheckCircle2, CircleDashed, Loader2, XCircle } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button, Panel, Pill } from "@/components/ui";
 
@@ -13,10 +13,13 @@ interface CheckResult {
   detail: string;
   kind: string;
   needs_key: boolean;
+  status?: "ok" | "degraded" | "failed" | "off" | "build";
 }
 
 const STATE = {
   ok: { icon: CheckCircle2, cls: "text-good", label: "Working" },
+  degraded: { icon: AlertTriangle, cls: "text-warn", label: "Degraded: backup working" },
+  build: { icon: CircleDashed, cls: "text-faint", label: "Build-time only" },
   bad: { icon: XCircle, cls: "text-danger", label: "Failed" },
   off: { icon: CircleDashed, cls: "text-faint", label: "Not configured" },
 };
@@ -39,8 +42,10 @@ export default function LiveCheck() {
     }
   }
 
-  const free = res?.results.filter((r) => !r.needs_key) ?? [];
-  const freeUp = free.filter((r) => r.ok).length;
+  const stateOf = (r: CheckResult) => r.status ?? (r.ok === true ? "ok" : r.ok === false ? "failed" : "off");
+  const counted = res?.results.filter((r) => !r.needs_key && stateOf(r) !== "build") ?? [];
+  const up = counted.filter((r) => ["ok", "degraded"].includes(stateOf(r))).length;
+  const degraded = counted.filter((r) => stateOf(r) === "degraded").length;
 
   return (
     <Panel
@@ -63,14 +68,15 @@ export default function LiveCheck() {
       {res && (
         <>
           <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 text-xs">
-            <Pill tone={freeUp === free.length ? "good" : "warn"}>
-              {freeUp}/{free.length} free services working
+            <Pill tone={up === counted.length && degraded === 0 ? "good" : "warn"}>
+              {up}/{counted.length} free services working{degraded ? ` (${degraded} on a backup)` : ""}
             </Pill>
             <span className="text-faint">checked {new Date(res.checked_at).toLocaleTimeString("en-IN", { hour12: false })}</span>
           </div>
           <ul className="divide-y divide-line">
             {res.results.map((r) => {
-              const s = r.ok === true ? STATE.ok : r.ok === false ? STATE.bad : STATE.off;
+              const st = stateOf(r);
+              const s = st === "ok" ? STATE.ok : st === "degraded" ? STATE.degraded : st === "build" ? STATE.build : st === "failed" ? STATE.bad : STATE.off;
               return (
                 <li key={r.key} className="grid grid-cols-[20px_minmax(0,1fr)_auto] items-start gap-3 px-4 py-2.5">
                   <s.icon className={`mt-0.5 size-4 ${s.cls}`} aria-label={s.label} />

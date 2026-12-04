@@ -248,4 +248,26 @@ async def run_all() -> list[Check]:
         ok, detail, ms = await _timed(fn)
         return _result(key, label, ok, ms, detail, kind, needs_key)
 
-    return list(await asyncio.gather(*(one(*c) for c in CHECKS)))
+    results = list(await asyncio.gather(*(one(*c) for c in CHECKS)))
+    return _add_status(results)
+
+
+# Services only needed while rebuilding the village data: they never affect a running system.
+BUILD_TIME_ONLY = {"overpass"}
+
+
+def _add_status(results: list[Check]) -> list[Check]:
+    """status: ok | degraded | failed | off | build. 'degraded' = this service is down but its free backup works,
+    so nothing the people see is affected; 'build' = only used when rebuilding data, never counted in the headline."""
+    by = {r["key"]: r for r in results}
+    for r in results:
+        r["status"] = "ok" if r["ok"] is True else ("off" if r["ok"] is None else "failed")
+    om, met = by.get("open_meteo"), by.get("met_no")
+    if om and met and om["ok"] is False and met["ok"] is True:
+        om["status"] = "degraded"
+        om["detail"] = "Open-Meteo refuses this shared server (HTTP 429), so the MET Norway backup is used automatically. Alerts and forecasts keep working; storm-energy (CAPE) data is missing. " + om["detail"][:90]
+    for k in BUILD_TIME_ONLY:
+        if k in by:
+            by[k]["status"] = "build"
+            by[k]["detail"] = "Only used when rebuilding the village data (already bundled), so it never affects a running system. " + by[k]["detail"][:100]
+    return results
