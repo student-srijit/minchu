@@ -89,7 +89,8 @@ export const household = {
   edit: (id: number, d: Partial<DependantInput>) => api.patch<Dependant>(`/api/me/dependants/${id}`, d),
   remove: (id: number, confirm: boolean) => api.del<{ ok: boolean }>(`/api/me/dependants/${id}?confirm=${confirm ? "true" : "false"}`),
   /** One person at a time: "self" is the account holder, a number is a dependant. Queued offline like every safety answer. */
-  report: (subject: "self" | number, status: "safe" | "help") => api.post<{ ok?: boolean; queued?: boolean }>("/api/me/safety", { subject, status }),
+  report: (subject: "self" | number, status: "safe" | "help", fix?: { lat: number; lon: number; accuracy: number | null } | null) =>
+    api.post<{ ok?: boolean; queued?: boolean; request_id?: number | null }>("/api/me/safety", { subject, status, ...(fix ? { lat: fix.lat, lon: fix.lon, accuracy_m: fix.accuracy ?? undefined } : {}) }),
   familySafe: (ids: number[]) => api.post<{ ok?: boolean; queued?: boolean }>("/api/me/safety/family", { ids }),
   // volunteer
   village: (villageId: number, status = "") => api.get<VillageHouseholds>(`/api/households?village_id=${villageId}&status=${status}`),

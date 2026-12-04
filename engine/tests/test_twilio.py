@@ -120,8 +120,8 @@ def test_routing_gives_a_twilio_call_only_to_approved_numbers_when_configured(co
     demo = _person("Sim Demo", "", demo=True)
     with session_scope() as s:
         get = lambda i: s.get(Person, i)  # noqa: E731
-        assert core._routes(get(ok), "alert") == [("voice", "twilio")]
-        assert core._routes(get(ok), "all_clear") == [("voice", "twilio")]
+        assert core._routes(get(ok), "alert") == [("voice", "twilio"), ("sms", "twilio")]  # an approved number gets the call and the reply-menu text
+        assert core._routes(get(ok), "all_clear") == [("voice", "twilio"), ("sms", "twilio")]
         assert core._routes(get(ok), "watch") == []  # a watch is never worth a call
         assert core._routes(get(stranger), "alert") == []  # voice channel, but not an approved number
         assert core._routes(get(demo), "alert") == [("voice", "virtual")]  # the in-browser simulator still works
@@ -335,7 +335,7 @@ def test_the_twilio_check_reports_the_account_and_the_approved_numbers(trial, mo
     real = httpx.AsyncClient
     monkeypatch.setattr(health, "httpx", SimpleNamespace(AsyncClient=lambda *a, **k: real(*a, **{**k, "transport": httpx.MockTransport(handler)})))
     ok, detail = run(health.check_twilio())
-    assert ok is True and "2 approved demo number" in detail and "+15550001111" in detail
+    assert ok is True and "2 approved number(s)" in detail and "+15550001111" in detail
     monkeypatch.setattr(settings, "demo_phone", "")
     ok, detail = run(health.check_twilio())
     assert ok is False and "MINCHU_DEMO_PHONE" in detail

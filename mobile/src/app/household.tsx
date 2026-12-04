@@ -1,8 +1,10 @@
 import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, View } from "react-native";
+import HelpShareBar from "@/components/HelpShareBar";
 import StatusPill from "@/components/StatusPill";
 import { Btn, Card, Chip, Field, Kicker, Row, Screen, T } from "@/components/ui";
+import { sendHelp } from "@/lib/helpshare";
 import { ageText, household, PHONE_ACCESS, RELATIONSHIPS, type Dependant, type HouseholdView } from "@/lib/household";
 import { C } from "@/lib/theme";
 
@@ -82,6 +84,7 @@ export default function Household() {
         </Card>
       ) : null}
       {msg ? <T size={13} color={C.muted}>{msg}</T> : null}
+      <HelpShareBar />
 
       {view ? (
         <Card style={{ gap: 8 }}>
@@ -97,7 +100,7 @@ export default function Household() {
               variant="danger"
               title="I need help"
               disabled={!inc || busy}
-              onPress={() => Alert.alert("Send a help request?", "Your village volunteer is told right away.", [{ text: "Cancel", style: "cancel" }, { text: "Send", style: "destructive", onPress: () => run(() => household.report("self", "help"), "Help request sent.") }])}
+              onPress={() => Alert.alert("Send a help request?", "Your village volunteer is told right away.", [{ text: "Cancel", style: "cancel" }, { text: "Send", style: "destructive", onPress: () => run(() => sendHelp("self"), "Help request sent. Your live location is shared with your volunteer while this app is open.") }])}
             />
           </Row>
           <T size={12} color={C.faint}>Marking yourself safe does not mark your family.</T>
@@ -121,7 +124,7 @@ export default function Household() {
               variant="danger"
               title="Needs help"
               disabled={!inc || busy}
-              onPress={() => Alert.alert(`Needs help: ${d.name}?`, "Your village volunteer is told right away.", [{ text: "Cancel", style: "cancel" }, { text: "Send", style: "destructive", onPress: () => run(() => household.report(d.id, "help"), `Help request sent for ${d.name}.`) }])}
+              onPress={() => Alert.alert(`Needs help: ${d.name}?`, "Your village volunteer is told right away.", [{ text: "Cancel", style: "cancel" }, { text: "Send", style: "destructive", onPress: () => run(() => sendHelp(d.id), `Help request sent for ${d.name}. Your live location is shared with your volunteer while this app is open.`) }])}
             />
             <Btn size="sm" variant="ghost" title="Edit" onPress={() => setForm({ id: d.id, v: { name: d.name, age: d.age === null ? "" : String(d.age), relationship: d.relationship, phone_access: d.phone_access, notes: d.notes } })} />
             <Btn size="sm" variant="ghost" title="Remove" onPress={() => remove(d)} />

@@ -3,6 +3,9 @@ import { useEffect } from "react";
 import { Pressable, Text, View } from "react-native";
 import AccountChip from "@/components/AccountChip";
 import FamilyCard from "@/components/FamilyCard";
+import HelpShareBar from "@/components/HelpShareBar";
+import VolunteerCall from "@/components/VolunteerCall";
+import { startForOpenRequest } from "@/lib/helpshare";
 import Icon from "@/components/Icon";
 import LevelCard from "@/components/LevelCard";
 import SafetyClock from "@/components/SafetyClock";
@@ -55,7 +58,7 @@ export default function Farmer() {
       {pending && !pending.responded ? (
         <View style={{ gap: 12 }}>
           <Btn size="xl" variant="good" title="ನಾನು ಸುರಕ್ಷಿತ" sub="I'm safe · 1" icon={<Icon name="check" size={32} color="#fff" stroke={3} />} onPress={() => respond("1")} />
-          <Btn size="xl" variant="help" title="ಸಹಾಯ ಬೇಕು" sub="I need help · 2" icon={<Icon name="help" size={30} color="#fff" />} onPress={() => respond("2")} />
+          <Btn size="xl" variant="help" title="ಸಹಾಯ ಬೇಕು" sub="I need help · 2" icon={<Icon name="help" size={30} color="#fff" />} onPress={async () => (await respond("2"), void startForOpenRequest())} />
         </View>
       ) : null}
 
@@ -72,7 +75,9 @@ export default function Farmer() {
         </Card>
       ) : null}
 
+      <HelpShareBar />
       <FamilyCard />
+      <VolunteerCall />
 
       <SafetyClock />
 

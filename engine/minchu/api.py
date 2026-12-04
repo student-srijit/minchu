@@ -17,6 +17,7 @@ from .channels import twilio
 from .auth import Caller
 from .config import normalize_phone, settings
 from .core import FINAL, STATUS_RANK, Core
+from .geo import haversine_km
 from .db import Alert, Beacon, Delivery, EventLog, FieldReport, Person, PushSubscription, Storm, Village, session_scope
 from .ratelimit import RateLimiter
 from .simulator import SCENARIOS
@@ -188,6 +189,9 @@ class PersonIn(BaseModel):
     channels: list[str] = ["telegram", "app"]
     keypad_phone: bool = True
     notes: str = ""
+    # the phone's location at registration, used ONLY to check the chosen village is near: never stored
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lon: float | None = Field(default=None, ge=-180, le=180)
 
 
 class PersonPatch(BaseModel):
@@ -301,6 +305,15 @@ async def create_person(body: PersonIn, request: Request, c: Caller = Depends(au
             raise HTTPException(429, "too many registrations from this address; try again later")
     if body.village_id not in core.villages:
         raise HTTPException(400, "unknown village")
+    phone_clean = _clean_phone(body.phone)
+    if body.role in ("volunteer", "officer") and not c.operator and len("".join(ch for ch in phone_clean if ch.isdigit())) < 10:
+        raise HTTPException(422, "a volunteer needs a phone number: villagers in your village use it to call you in an emergency")
+    near: bool | None = None
+    dist: float | None = None
+    if body.lat is not None and body.lon is not None:
+        vv = core.villages[body.village_id]
+        dist = round(haversine_km(body.lat, body.lon, vv["lat"], vv["lon"]), 1)
+        near = dist <= 20.0
     chans = _channels(body.channels, _clean_phone(body.phone)) or ["app"]
     with session_scope() as s:
         p = Person(
@@ -314,6 +327,8 @@ async def create_person(body: PersonIn, request: Request, c: Caller = Depends(au
             keypad_phone=body.keypad_phone,
             is_synthetic=False,
             notes=body.notes,
+            location_verified=near,
+            reg_distance_km=dist,
         )
         s.add(p)
         s.flush()

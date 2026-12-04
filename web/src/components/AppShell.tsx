@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { AlarmClock, BellRing, ChartColumn, ClipboardCheck, Database, FileText, LayoutDashboard, MessageCircleQuestion, Phone, QrCode, RadioTower, Settings, Users, Zap, MapPinned, UsersRound, HousePlus, HeartHandshake } from "lucide-react";
+import { AlarmClock, BellRing, ChartColumn, ClipboardCheck, Database, FileText, LayoutDashboard, MessageCircleQuestion, Phone, QrCode, RadioTower, Settings, Users, Zap, MapPinned, UsersRound, HousePlus, HeartHandshake, LifeBuoy } from "lucide-react";
 import { useConfig } from "@/lib/config";
 import { useEngine } from "@/lib/store";
 import { cx } from "@/lib/format";
@@ -15,6 +15,7 @@ const NAV: { href: string; label: string; icon: typeof Phone; demoOnly?: boolean
   { href: "/villages", label: "Villages", icon: MapPinned },
   { href: "/people", label: "People", icon: Users },
   { href: "/individuals", label: "People safety (Boss)", icon: UsersRound },
+  { href: "/help-requests", label: "Help requests", icon: LifeBuoy },
   { href: "/households", label: "Village households", icon: HousePlus },
   { href: "/household", label: "My household", icon: HeartHandshake },
   { href: "/analytics", label: "Analytics", icon: ChartColumn },

@@ -198,11 +198,17 @@ async def check_twilio() -> tuple[bool | None, str]:
         return False, "Twilio rejected the SID / token"
     r.raise_for_status()
     kind = r.json().get("type", "")
-    n = len(settings.demo_phones)
+    from .channels import twilio as tw
+
+    try:
+        await tw.refresh_verified()
+    except Exception:  # noqa: BLE001  (the account check above already passed; the list is a bonus)
+        pass
+    n = len(tw.approved_numbers())
     if not n:
-        return False, f"account OK ({kind or 'trial'}), but MINCHU_DEMO_PHONE is empty: no number may be called"
+        return False, f"account OK ({kind or 'trial'}), but no number is approved: set MINCHU_DEMO_PHONE or verify a number under Twilio, Verified Caller IDs"
     hooks = "webhooks on" if settings.public_base_url else "no public URL: calls speak once with no keypad"
-    return True, f"{kind or 'trial'} account, from {settings.twilio_from}, {n} approved demo number(s), {hooks}"
+    return True, f"{kind or 'trial'} account, from {settings.twilio_from}, {n} approved number(s) (MINCHU_DEMO_PHONE plus those verified in Twilio), {hooks}"
 
 
 async def check_database() -> tuple[bool | None, str]:

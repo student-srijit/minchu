@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, Linking, Text, View } from "react-native";
 import Icon from "@/components/Icon";
+import MyVillage from "@/components/MyVillage";
 import { Btn, Card, Chip, Dot, Field, Kicker, Row, Screen, T } from "@/components/ui";
 import { api, engineUrl, flushOutbox, hasEngine, pingCloud, setEngineUrl } from "@/lib/api";
 import { useNet } from "@/lib/offline/net";
@@ -117,6 +118,8 @@ export default function Settings() {
           </>
         ) : null}
       </Card>
+
+      <MyVillage />
 
       <Card style={{ gap: 10 }}>
         <Kicker>Account · ಖಾತೆ</Kicker>

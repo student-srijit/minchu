@@ -96,6 +96,9 @@ class Person(Base):
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
     notes: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    # Nullable so a database made before they existed migrates cleanly (see _ADDED_COLUMNS). The GPS fix itself is never kept.
+    location_verified: Mapped[bool | None] = mapped_column(Boolean, nullable=True)  # registered within 20 km of the village centre
+    reg_distance_km: Mapped[float | None] = mapped_column(Float, nullable=True)  # distance at registration
 
     @property
     def channel_list(self) -> list[str]:
@@ -120,6 +123,8 @@ class Person(Base):
             "is_synthetic": self.is_synthetic,
             "is_demo": self.is_demo,
             "notes": self.notes,
+            "location_verified": self.location_verified,
+            "distance_km": self.reg_distance_km,
         }
 
 
@@ -258,6 +263,29 @@ class FieldReport(Base):
             "ts": self.ts.isoformat(),
             "source": self.source,
         }
+
+
+class HelpRequest(Base):
+    """Someone pressed 'I need help' (or a family member did for a dependant). The volunteer sees it with the latest shared
+    location; the location is only kept while the request is open and is wiped when it is resolved."""
+
+    __tablename__ = "help_requests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id"), index=True)  # the account holder who is asking (or asking for a dependant)
+    dependant_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    village_id: Mapped[int] = mapped_column(ForeignKey("villages.id"), index=True)
+    alert_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(14), default="open", index=True)  # open | acknowledged | resolved
+    note: Mapped[str] = mapped_column(String(300), default="")
+    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lon: Mapped[float | None] = mapped_column(Float, nullable=True)
+    accuracy_m: Mapped[float | None] = mapped_column(Float, nullable=True)
+    loc_at: Mapped[Any] = mapped_column(DateTime, nullable=True)
+    ack_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    ack_at: Mapped[Any] = mapped_column(DateTime, nullable=True)
+    resolved_at: Mapped[Any] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
 
 
 class Household(Base):
@@ -616,7 +644,11 @@ def init_db() -> None:
 
 # (table, column, DDL type). create_all never alters an existing table, so a database made before a column
 # existed gets it here. Add a line when a model gains a nullable column.
-_ADDED_COLUMNS = [("people", "token_hash", "VARCHAR(64)")]
+_ADDED_COLUMNS = [
+    ("people", "token_hash", "VARCHAR(64)"),
+    ("people", "location_verified", "BOOLEAN"),
+    ("people", "reg_distance_km", "FLOAT"),
+]
 
 
 def _add_missing_columns() -> None:
@@ -698,6 +730,7 @@ __all__ = [
     "Delivery",
     "Dependant",
     "FieldNote",
+    "HelpRequest",
     "Household",
     "SafetyRecord",
     "SmsInbox",

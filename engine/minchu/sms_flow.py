@@ -20,7 +20,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from . import household
+from . import helpdesk, household
 from .config import normalize_phone
 from .db import Dependant, Person, SmsInbox, SmsSession, session_scope
 
@@ -144,6 +144,8 @@ async def _holder(core: Any, pid: int, vid: int, alert_id: int, word: str) -> No
         household.record(s, alert=a, subject_type="person", subject_id=pid, status=word, source="sms", verification="self_reported", reported_by=pid, owner_id=pid, actor_type="sms")
         name = s.get(Person, pid).name
     if word == "help":
+        with session_scope() as s:
+            helpdesk.open_request(s, village_id=vid, person_id=pid, alert_id=alert_id)
         await household.announce_help(core, village_id=vid, who=name, holder=name, dependant=False, alert_id=alert_id)
 
 
@@ -181,6 +183,8 @@ async def _in_session(core: Any, phone: str, pid: int, lang: str, sess: dict[str
         return _t("bad_choice", lang) + "\n" + _menu([(n, names.get(mapping[n], "?")) for n in sorted(mapping)])
     dep_id = mapping[int(nums[0])]
     household.report_for_dependants(pid, [(dep_id, "help")], source="sms", alert_id=sess["alert_id"], external_id=message_id)
+    with session_scope() as s:
+        helpdesk.open_request(s, village_id=vid, person_id=pid, dependant_id=dep_id, alert_id=sess["alert_id"])
     close()
     await household.announce_help(core, village_id=vid, who=names.get(dep_id, "?"), holder=owner_name, dependant=True, alert_id=sess["alert_id"])
     return _t("dep_help", lang, name=names.get(dep_id, "?"))

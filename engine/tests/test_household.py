@@ -40,10 +40,31 @@ def bearer(tok):
 _counter = {"n": 0}
 
 
+def _purge_villages(ids):
+    """Tests share one database and the village counter wraps, so a test starts from villages with nothing in them."""
+    from sqlalchemy import delete
+
+    from minchu.db import Delivery, FieldNote, HelpRequest, Household, SafetyRecord
+    from minchu.db import Dependant as Dep
+
+    with session_scope() as s:
+        s.execute(delete(SafetyRecord).where(SafetyRecord.village_id.in_(ids)))
+        s.execute(delete(FieldNote).where(FieldNote.village_id.in_(ids)))
+        s.execute(delete(HelpRequest).where(HelpRequest.village_id.in_(ids)))
+        s.execute(delete(Dep).where(Dep.village_id.in_(ids)))
+        s.execute(delete(Household).where(Household.village_id.in_(ids)))
+        s.execute(delete(Delivery).where(Delivery.village_id.in_(ids)))
+        s.execute(delete(Alert).where(Alert.village_id.in_(ids)))
+        people = [p for p in s.scalars(select(Person).where(Person.village_id.in_(ids))) if not p.is_synthetic and not p.is_demo]
+        for p in people:
+            s.delete(p)
+
+
 @pytest.fixture()
 def client(seeded, monkeypatch):
     _counter["n"] += 1
-    _state["base"] = 8 + 3 * _counter["n"]  # villages 11, 14, 17, ... (the test region has 92)
+    _state["base"] = 11 + (3 * _counter["n"]) % 78  # three villages per test, wrapping inside the 92-village test region
+    _purge_villages([_state["base"], _state["base"] + 1, _state["base"] + 2])
     _state["phone"] = f"+91712340{_counter['n']:04d}"
     monkeypatch.setattr(settings, "admin_token", "operator-secret")
     from minchu import api
@@ -57,7 +78,13 @@ def client(seeded, monkeypatch):
         yield c
 
 
+_phones = {"n": 0}
+
+
 def reg(client, name, village=None, role="farmer", phone="", channels=None):
+    if role in ("volunteer", "officer") and not phone:  # a volunteer must give a number (villagers call it in an emergency)
+        _phones["n"] += 1
+        phone = f"+91811{_phones['n']:07d}"
     r = client.post("/api/people", json={"name": name, "village_id": V() if village is None else village, "role": role, "phone": phone, "channels": channels or ["app"], "language": "en"})
     assert r.status_code == 200, r.text
     return r.json()

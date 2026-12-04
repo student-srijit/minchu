@@ -17,7 +17,7 @@ from typing import Any
 
 from sqlalchemy import select, update
 
-from . import ai, ground, household, messages, sms_flow, tts, webpush
+from . import ai, ground, helpdesk, household, messages, sms_flow, tts, webpush
 from .channels import push, sms, twilio
 from .channels.mqtt import BeaconMqtt
 from .config import normalize_phone, settings
@@ -542,7 +542,9 @@ class Core:
                 primary = "sms" if "sms" in chans else primary
             return [(primary, "sim")]
         routes: list[tuple[str, str]] = []
-        for c in p.channel_list:
+        # an approved phone number (MINCHU_DEMO_PHONE, or verified in Twilio) also gets the alert call and the reply-menu text
+        extra = [c for c in ("voice", "sms") if c not in p.channel_list] if self._twilio_ok(p) else []
+        for c in [*p.channel_list, *extra]:
             if c == "voice":
                 if kind == "watch":
                     continue  # a watch is never worth a phone call
@@ -550,7 +552,7 @@ class Core:
                     routes.append(("voice", "twilio"))  # the optional Twilio trial, approved demo numbers only
                 elif p.is_demo:
                     routes.append(("voice", "virtual"))  # the in-browser phone simulator (development / seeded demo person)
-            elif c == "sms":
+            elif c == "sms" and kind != "watch":  # a watch is not worth a text with a reply menu
                 sp = sms.provider()
                 if sp is not None and p.phone and not p.phone.startswith("SIM-") and sp.can_send_to(p.phone):
                     routes.append(("sms", sp.name))  # a text with the reply menu (approved demo numbers only, via the Twilio trial)
@@ -760,6 +762,7 @@ class Core:
         if not is_syn and kind == "alert" and status in FINAL:
             household.mirror_holder_response(alert_id, pid, vid, status, via)  # the per-person history (dependants live next to it)
             if status == "help":
+                helpdesk.open_for_holder(vid, pid, alert_id)  # the volunteer's inbox, and where live location will be attached
                 await household.notify_volunteers(self, vid, f"{name} needs help · {v.get('name')}", {"alert_id": alert_id, "person_id": pid})
         if status == "confirmed":
             return messages.TEMPLATES["confirm_safe"].get(lang, messages.TEMPLATES["confirm_safe"]["en"])

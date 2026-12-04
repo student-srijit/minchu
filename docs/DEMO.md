@@ -60,3 +60,12 @@
 5. **Boss.** `/individuals` (operator token): totals of registered villagers, dependants and people covered; self-reported, family-reported, need-help, not-confirmed and verified counts kept apart; drill from district to taluk to village to household; the **audit trail** shows each step.
 6. **SMS (only with the Twilio trial and your verified number).** Register your number, run a drill, and reply `3` then `1 2`, or `4` then a number: the same records appear.
 
+---
+
+### Location and help (3 minutes)
+1. **Registration finds your village.** Register in the app or on `/alerts`: allow location and your nearest village is picked and marked *Location verified*. Tap another village (or search) to change it. Pick one that is far from where you are: you get a warning and must tick "I am registering for another place".
+2. **Press help with live location.** Run a drill for your village, then press **I need help** on the phone. The volunteer's **Help** tab (app) or `/help-requests` (website) shows *Ravi, WAITING, Live, updated 12 s ago, N km from the village centre* with an Open-in-maps link. Walk a few metres: the point moves.
+3. **Call.** The volunteer taps **Call Ravi**: the phone's dialer opens with the number filled in. Ravi's phone has a **Call <volunteer>** button the same way.
+4. **I am coming.** The volunteer taps it and Ravi's screen says *Meena has seen your help request and is coming*. **Resolve** closes it and deletes the shared location.
+5. **Moved?** Settings, *My village*: *Update from my location* moves the account and the family.
+

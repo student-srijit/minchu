@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, HeartPulse, Pencil, Plus, ShieldAlert, Trash2, Users } from "lucide-react";
+import { Check, HeartPulse, MapPin, Pencil, Phone, Plus, ShieldAlert, Trash2, Users } from "lucide-react";
 import { useHydrated, useLocalString, writeLocal } from "@/lib/localStore";
 import { WEB_PERSON_KEY, parseWebPerson, pushApi } from "@/lib/webpush";
 import { ENGINE_URL } from "@/lib/api";
+import { getFix, watchFix } from "@/lib/geo";
 import { PHONE_ACCESS, RELATIONSHIPS, STATUS_UI, call, sourceLine, type Dependant, type HouseholdView } from "@/lib/household";
+import ChangeVillage from "@/components/ChangeVillage";
 import StatusBadge from "@/components/household/StatusBadge";
 import { Button, Panel, Pill } from "@/components/ui";
 
@@ -34,7 +36,67 @@ export default function HouseholdPage() {
   const [form, setForm] = useState<{ id: number | null; v: typeof BLANK } | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState("");
+  const [sharing, setSharing] = useState<number | null>(null);
+  const [vols, setVols] = useState<{ id: number; name: string; phone: string }[]>([]);
+  const [mine, setMine] = useState<{ status: string; ack_by_name: string | null } | null>(null);
+  const stopShare = useRef<(() => void) | null>(null);
   const token = person?.token;
+
+  function stopSharing() {
+    stopShare.current?.();
+    stopShare.current = null;
+    setSharing(null);
+  }
+
+  /** Keep sending the phone's position while the help request is open (only the latest point is kept; it is wiped when resolved). */
+  function startSharing(requestId: number) {
+    if (!token) return;
+    stopSharing();
+    setSharing(requestId);
+    const startedAt = Date.now();
+    stopShare.current = watchFix(
+      (f) => {
+        if (Date.now() - startedAt > 2 * 60 * 60 * 1000) return stopSharing();
+        void call<unknown>({ token }, `/api/me/help/${requestId}/location`, "POST", { lat: f.lat, lon: f.lon, ...(f.accuracy != null ? { accuracy_m: f.accuracy } : {}) }).then((r) => {
+          if (!r.ok && (r.status === 409 || r.status === 404)) stopSharing(); // resolved by the volunteer
+        });
+      },
+      () => stopSharing(),
+    );
+  }
+
+  useEffect(() => () => stopShare.current?.(), []);
+
+  /** Help for the account holder ("self") or a dependant: send the location with it, then keep sharing it live. */
+  async function pressHelp(subject: "self" | number, okText: string) {
+    if (!token) return;
+    setBusy("help");
+    setMsg(null);
+    const f = await getFix(6000, 120000);
+    const r = await call<{ request_id?: number | null }>({ token }, "/api/me/safety", "POST", { subject, status: "help", ...(f ? { lat: f.lat, lon: f.lon, accuracy_m: f.accuracy ?? undefined } : {}) });
+    setBusy("");
+    if (!r.ok) return setMsg({ tone: "bad", text: r.detail || "That did not work." });
+    setMsg({ tone: "good", text: f ? `${okText} Your live location is shared with your volunteer while this page stays open.` : `${okText} (Location is off, so no location was shared.)` });
+    if (r.data?.request_id && f) startSharing(r.data.request_id);
+    setTick((n) => n + 1);
+  }
+
+  useEffect(() => {
+    if (!token) return;
+    let alive = true;
+    const run = async () => {
+      const [v, m] = await Promise.all([call<{ volunteers: { id: number; name: string; phone: string }[] }>({ token }, "/api/me/volunteers"), call<{ items: { status: string; ack_by_name: string | null }[] }>({ token }, "/api/me/help")]);
+      if (!alive) return;
+      if (v.ok && v.data) setVols(v.data.volunteers);
+      if (m.ok && m.data) setMine(m.data.items.find((x) => x.status !== "resolved") ?? null);
+    };
+    void run();
+    const t = setInterval(run, 8000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [token, tick]);
 
   useEffect(() => {
     if (!token) return;
@@ -128,6 +190,46 @@ export default function HouseholdPage() {
       {loadErr && <p className="text-sm text-danger">{loadErr}</p>}
       <Line msg={msg} />
 
+      {(mine || sharing) && (
+        <div className={`rounded-xl border p-4 ${mine?.status === "acknowledged" ? "border-good bg-good/10" : "border-danger bg-danger/10"}`} role="status" aria-live="polite">
+          <p className="text-sm font-semibold">
+            {mine?.status === "acknowledged" ? `${mine.ack_by_name ?? "Your volunteer"} has seen your help request and is coming.` : "Your help request was sent to your village volunteer."}
+          </p>
+          {sharing ? (
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
+              <MapPin className="size-3.5 text-good" aria-hidden /> Your live location is shared with your volunteer. Keep this page open.
+              <Button size="sm" onClick={stopSharing}>
+                Stop sharing
+              </Button>
+            </p>
+          ) : (
+            <p className="mt-1 text-xs text-faint">Your location is not being shared.</p>
+          )}
+        </div>
+      )}
+
+      <Panel title="Emergency" kicker="Call your village volunteer · ತುರ್ತು">
+        {vols.length === 0 ? (
+          <p className="text-sm text-muted">No volunteer is registered for your village yet. In an emergency call 112.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {vols.map((v) => (
+              <a key={v.id} href={`tel:${v.phone}`} className="inline-flex h-11 items-center gap-2 rounded-lg bg-panel-3 px-4 text-sm font-semibold hover:bg-line-2">
+                <Phone className="size-4" aria-hidden /> Call {v.name} <span className="text-xs font-normal text-faint">{v.phone}</span>
+              </a>
+            ))}
+          </div>
+        )}
+        <div className="mt-2 flex gap-2">
+          <a href="tel:112" className="inline-flex h-9 items-center rounded-lg bg-danger px-3 text-sm font-semibold text-white">
+            Call 112
+          </a>
+          <a href="tel:108" className="inline-flex h-9 items-center rounded-lg border border-line-2 px-3 text-sm font-semibold">
+            Ambulance 108
+          </a>
+        </div>
+      </Panel>
+
       {view && (
         <Panel title={`You: ${view.owner.name}`} kicker="Account holder · ನೀವು" action={<StatusBadge label={view.owner.status.label} />}>
           <p className="text-xs text-faint">{sourceLine(view.owner.status)}</p>
@@ -139,7 +241,7 @@ export default function HouseholdPage() {
               variant="danger"
               size="lg"
               disabled={!inc || busy === "self-help"}
-              onClick={() => window.confirm("Send a help request to your village volunteer?") && act("self-help", "/api/me/safety", "POST", { subject: "self", status: "help" }, "Help request sent to your village volunteer.")}
+              onClick={() => window.confirm("Send a help request to your village volunteer?") && void pressHelp("self", "Help request sent to your village volunteer.")}
             >
               <HeartPulse className="size-4" /> I need help · ಸಹಾಯ ಬೇಕು
             </Button>
@@ -193,7 +295,7 @@ export default function HouseholdPage() {
                 <Button
                   variant="danger"
                   disabled={!inc || busy === `h${d.id}`}
-                  onClick={() => window.confirm(`Send a help request for ${d.name}?`) && act(`h${d.id}`, "/api/me/safety", "POST", { subject: d.id, status: "help" }, `Help request sent for ${d.name}.`)}
+                  onClick={() => window.confirm(`Send a help request for ${d.name}?`) && void pressHelp(d.id, `Help request sent for ${d.name}.`)}
                 >
                   Needs help
                 </Button>
@@ -268,6 +370,8 @@ export default function HouseholdPage() {
           </form>
         )}
       </Panel>
+
+      <ChangeVillage person={person} onMoved={() => setTick((n) => n + 1)} />
 
       <div className="flex items-center justify-between text-xs text-faint">
         <Pill>Signed in as {person.name}</Pill>

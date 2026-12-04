@@ -107,6 +107,8 @@ Skip this and nothing changes: Minchu stays free and alerts go out on Telegram a
 
 **If it does not ring:** the Twilio row says what is wrong (rejected keys; `MINCHU_DEMO_PHONE` empty; number not verified in Twilio). Optional extra: to let an approved phone *call the Twilio number* and hear its village's status, set that number's **A call comes in** webhook (HTTP POST) to `https://<your-engine>/twilio/inbound` in the Twilio console. From any other phone it only says "This is the Minchu demo line". The demo drill call does not need this. The same goes for replying to a text with 1 or 2: set **A message comes in** to `https://<your-engine>/twilio/sms`; the engine only answers approved numbers.
 
+**More phones for the alert call:** a trial account can call only numbers it has verified. Verify a phone in the Twilio console (Phone Numbers, Verified Caller IDs) and Minchu treats it as approved within about 10 minutes, with no setting to edit: that phone gets the thunderstorm alert call and the reply-menu text. `MINCHU_DEMO_PHONE` still works and is the quickest way to approve your own number.
+
 ## Environment variables, in full
 
 | Key | Set by | What |

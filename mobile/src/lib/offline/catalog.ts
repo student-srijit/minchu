@@ -46,6 +46,16 @@ export function nearestVillage(lat: number, lon: number, named?: string): Villag
   return best;
 }
 
+/** The closest villages to a point with their distance in km (works with no internet: the list is bundled). */
+export function nearestVillages(lat: number, lon: number, n = 5): { v: VillageRec; km: number }[] {
+  const k = Math.cos((lat * Math.PI) / 180);
+  const R = 111.2; // km per degree of latitude
+  return villages
+    .map((v) => ({ v, km: Math.sqrt((v.lat - lat) ** 2 + ((v.lon - lon) * k) ** 2) * R }))
+    .sort((a, b) => a.km - b.km)
+    .slice(0, n);
+}
+
 /** Search by English or Kannada name or taluk; prefix matches rank first. */
 export function searchVillages(q: string, limit = 8): VillageRec[] {
   const raw = q.trim();

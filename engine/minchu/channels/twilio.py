@@ -33,13 +33,42 @@ class TwilioError(RuntimeError):
 
 
 class NotApprovedNumber(TwilioError):
-    """The number is not in MINCHU_DEMO_PHONE, so nothing was sent."""
+    """The number is neither in MINCHU_DEMO_PHONE nor verified in Twilio, so nothing was sent."""
+
+
+# Numbers verified in the Twilio console (Verified Caller IDs). A trial account can call exactly these, so they are approved
+# too: verify a new phone in Twilio and it is covered within ten minutes, with no setting to edit.
+_verified: set[str] = set()
+
+
+def verified() -> set[str]:
+    return set(_verified)
+
+
+def approved_numbers() -> set[str]:
+    return set(settings.demo_phones) | _verified
 
 
 def is_approved(number: str) -> bool:
-    """Is `number` one of the approved demo numbers (MINCHU_DEMO_PHONE)?"""
+    """Is `number` an approved number: in MINCHU_DEMO_PHONE, or verified in the Twilio console?"""
     n = normalize_phone((number or "").replace("whatsapp:", ""))
-    return bool(n) and n in settings.demo_phones
+    return bool(n) and (n in settings.demo_phones or n in _verified)
+
+
+async def refresh_verified() -> int:
+    """Ask Twilio which numbers this trial account has verified (free). Returns how many."""
+    if not settings.twilio_enabled:
+        _verified.clear()
+        return 0
+    url = API.format(sid=settings.twilio_sid) + "/OutgoingCallerIds.json"
+    async with httpx.AsyncClient(timeout=20) as client:
+        r = await client.get(url, params={"PageSize": 100}, auth=_auth())
+    if r.status_code >= 300:
+        raise TwilioError(f"Twilio {r.status_code} while listing verified numbers")
+    found = {normalize_phone(x.get("phone_number", "")) for x in r.json().get("outgoing_caller_ids", [])}
+    _verified.clear()
+    _verified.update(n for n in found if n)
+    return len(_verified)
 
 
 def _auth() -> tuple[str, str]:

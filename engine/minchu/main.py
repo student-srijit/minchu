@@ -55,6 +55,19 @@ def create_app() -> FastAPI:
         from . import ai
 
         tasks.append(asyncio.create_task(ai.verify()))
+        if settings.twilio_enabled:
+            from .channels import twilio
+
+            async def keep_verified_numbers() -> None:
+                while True:
+                    try:
+                        n = await twilio.refresh_verified()
+                        log.info("Twilio: %d number(s) verified in the console", n)
+                    except Exception as exc:  # noqa: BLE001
+                        log.warning("could not list Twilio verified numbers: %r", exc)
+                    await asyncio.sleep(600)
+
+            tasks.append(asyncio.create_task(keep_verified_numbers()))
         tasks.append(asyncio.create_task(core.run()))
         for i in range(6):
             tasks.append(asyncio.create_task(core.delivery_worker(i)))
@@ -93,6 +106,9 @@ def create_app() -> FastAPI:
     from .routes_household import router as household_router  # households, dependants, individual safety
 
     app.include_router(household_router)
+    from .routes_help import router as help_router  # help requests, live location, emergency calls
+
+    app.include_router(help_router)
     app.state.core = core
     return app
 

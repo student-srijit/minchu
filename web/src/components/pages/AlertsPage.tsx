@@ -21,6 +21,8 @@ import {
 import type { SavedVillage } from "@/lib/forecast";
 import CodeReveal from "@/components/CodeReveal";
 import VillageSearch from "@/components/VillageSearch";
+import WhereAmI from "@/components/WhereAmI";
+import type { Fix } from "@/lib/geo";
 import { Button, Panel, Pill } from "@/components/ui";
 
 const LANGS = [
@@ -62,6 +64,9 @@ export default function AlertsPage() {
   // registration form
   const [name, setName] = useState("");
   const [village, setVillage] = useState<SavedVillage | null>(null);
+  const [fix, setFix] = useState<Fix | null>(null);
+  const [other, setOther] = useState(false);
+  const [blocked, setBlocked] = useState<string | null>(null);
   const [lang, setLang] = useState("kn");
   const [code, setCode] = useState("");
   const [haveCode, setHaveCode] = useState(false);
@@ -121,11 +126,12 @@ export default function AlertsPage() {
 
   async function register() {
     if (!name.trim() || !village) return setMsg({ tone: "bad", text: "Enter your name and pick your village." });
+    if (blocked) return setMsg({ tone: "bad", text: blocked });
     setBusy("register");
     setMsg(null);
     const r = await pushApi<{ id: number; token: string; name: string }>(ENGINE_URL, "/api/people", {
       method: "POST",
-      body: { name: name.trim(), village_id: village.id, language: lang, role: "farmer", channels: ["webpush"] },
+      body: { name: name.trim(), village_id: village.id, ...(fix ? { lat: fix.lat, lon: fix.lon } : {}), language: lang, role: "farmer", channels: ["webpush"] },
     });
     setBusy("");
     if (!r.ok || !r.data) return setMsg({ tone: "bad", text: r.status === 429 ? "Too many registrations from this connection just now. Please try again in a while." : r.detail || "Could not register." });
@@ -251,7 +257,8 @@ export default function AlertsPage() {
                   />
                 </label>
                 <div>
-                  <span className="mb-1 block text-sm font-semibold">Your village</span>
+                  <WhereAmI village={village} onVillage={setVillage} onFix={setFix} confirmOther={other} onConfirmOther={setOther} onBlocked={setBlocked} />
+                  <span className="mb-1 mt-3 block text-sm font-semibold">Your village (change it here)</span>
                   {village && (
                     <div className="mb-2 flex items-center gap-2 rounded-xl bg-panel-2 px-3 py-2 text-sm">
                       <MapPin className="size-4 text-bolt" aria-hidden /> <span className="font-semibold">{village.name}</span>
@@ -259,7 +266,7 @@ export default function AlertsPage() {
                       <span className="text-faint">{village.taluk}</span>
                     </div>
                   )}
-                  <VillageSearch onPick={setVillage} placeholder={village ? "Pick a different village" : "Search your village (English or ಕನ್ನಡ)"} />
+                  <VillageSearch onPick={(v) => (setVillage(v), setOther(false))} placeholder={village ? "Pick a different village" : "Search your village (English or ಕನ್ನಡ)"} />
                 </div>
                 <fieldset>
                   <legend className="mb-1 text-sm font-semibold">Language for alerts</legend>
@@ -331,6 +338,12 @@ export default function AlertsPage() {
                   <LogOut className="size-3.5" aria-hidden /> Not you? Sign out
                 </button>
               </div>
+              <p className="mb-3 rounded-xl border border-bolt/40 bg-bolt/5 px-3 py-2.5 text-sm">
+                <span className="font-semibold">Add your family.</span> Children and older relatives, with or without a phone, can be added to your account so Minchu counts them too.{" "}
+                <Link href="/household" className="font-semibold text-bolt hover:underline">
+                  Add family members
+                </Link>
+              </p>
 
               {subscribed ? (
                 <div className="space-y-3">

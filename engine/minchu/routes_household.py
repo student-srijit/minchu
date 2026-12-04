@@ -28,7 +28,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from . import api, auth, household
+from . import api, auth, helpdesk, household
 from .auth import Caller
 from .db import AuditLog, Dependant, FieldNote, Person, session_scope
 
@@ -100,6 +100,10 @@ class SafetyIn(BaseModel):
     status: Literal["safe", "help"]
     alert_id: int | None = None
     note: str = Field(default="", max_length=300)
+    # the phone's location when help is pressed; the volunteer sees it, and the app can keep it live (see routes_help)
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lon: float | None = Field(default=None, ge=-180, le=180)
+    accuracy_m: float | None = Field(default=None, ge=0, le=100000)
 
 
 class FamilyIn(BaseModel):
@@ -127,13 +131,21 @@ async def report_safety(body: SafetyIn, c: Caller = Depends(auth.caller)) -> dic
                 household.record(s, alert=s.get(household.Alert, aid), subject_type="person", subject_id=pid, status=body.status, source="app", verification="self_reported", reported_by=pid, owner_id=pid, note=body.note)
             if body.status == "help":
                 await household.announce_help(core, village_id=vid, who=holder_name, holder=holder_name, dependant=False, alert_id=aid)
+        rid = None
+        if body.status == "help":
+            with session_scope() as s:
+                rid = helpdesk.open_request(s, village_id=vid, person_id=pid, alert_id=aid, lat=body.lat, lon=body.lon, accuracy_m=body.accuracy_m, note=body.note).id
         with session_scope() as s:
-            return {"subject": "self", "alert_id": aid, "status": household.status_of(s, aid, "person", pid)}
+            return {"subject": "self", "alert_id": aid, "request_id": rid, "status": household.status_of(s, aid, "person", pid)}
     res = _guard(household.report_for_dependants, pid, [(int(body.subject), body.status)], source="app", alert_id=aid, note=body.note)
     if body.status == "help":
         await household.announce_help(core, village_id=vid, who=res["recorded"][0]["name"], holder=holder_name, dependant=True, alert_id=aid)
+    rid = None
+    if body.status == "help":
+        with session_scope() as s:
+            rid = helpdesk.open_request(s, village_id=vid, person_id=pid, dependant_id=int(body.subject), alert_id=aid, lat=body.lat, lon=body.lon, accuracy_m=body.accuracy_m, note=body.note).id
     with session_scope() as s:
-        return {"subject": int(body.subject), "alert_id": aid, "status": household.status_of(s, aid, "dependant", int(body.subject))}
+        return {"subject": int(body.subject), "alert_id": aid, "request_id": rid, "status": household.status_of(s, aid, "dependant", int(body.subject))}
 
 
 @router.post("/api/me/safety/family")

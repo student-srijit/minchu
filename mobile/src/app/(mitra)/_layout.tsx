@@ -20,6 +20,7 @@ export default function MitraTabs() {
       }}
     >
       <Tabs.Screen name="home" options={{ title: "Status", tabBarIcon: tab("zap") }} />
+      <Tabs.Screen name="help" options={{ title: "Help", tabBarIcon: tab("alert") }} />
       <Tabs.Screen name="checkon" options={{ title: "Check-on", tabBarIcon: tab("users") }} />
       <Tabs.Screen name="households" options={{ title: "Families", tabBarIcon: tab("home") }} />
       <Tabs.Screen name="register" options={{ title: "Register", tabBarIcon: tab("userPlus") }} />

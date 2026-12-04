@@ -1,3 +1,5 @@
+import LocationCheck, { villageProblem } from "@/components/LocationCheck";
+import type { Fix } from "@/lib/location";
 import { router } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Image, Pressable, Text, View } from "react-native";
@@ -216,6 +218,8 @@ function MitraPick({ onBack }: { onBack: () => void }) {
 function VolunteerRegister({ onBack }: { onBack: () => void }) {
   const { signIn } = useApp();
   const [village, setVillage] = useState<VillageHit | null>(null);
+  const [fix, setFix] = useState<Fix | null>(null);
+  const [other, setOther] = useState(false);
   const [name, setName] = useState("");
   const [nameKn, setNameKn] = useState("");
   const [phone, setPhone] = useState("");
@@ -227,7 +231,9 @@ function VolunteerRegister({ onBack }: { onBack: () => void }) {
   async function register() {
     if (!village || !name.trim()) return setErr("Enter your name and pick your village");
     const digits = phone.replace(/\D/g, "");
-    if (phone.trim() && digits.length < 10) return setErr("Enter a 10-digit mobile number, or leave it empty");
+    if (digits.length < 10) return setErr("Enter your 10-digit mobile number: villagers call it in an emergency");
+    const far = villageProblem(fix, village, other);
+    if (far) return setErr(far);
     setBusy(true);
     setErr("");
     try {
@@ -236,6 +242,7 @@ function VolunteerRegister({ onBack }: { onBack: () => void }) {
         name_kn: nameKn.trim(),
         phone: phone.trim(),
         village_id: village.id,
+        ...(fix ? { lat: fix.lat, lon: fix.lon } : {}),
         language: lang,
         role: "volunteer",
         channels: ["telegram", "app"],
@@ -255,10 +262,11 @@ function VolunteerRegister({ onBack }: { onBack: () => void }) {
   return (
     <Card style={{ gap: 12 }}>
       <Kicker>New volunteer · ಹೊಸ ಮಿತ್ರ</Kicker>
-      <VillageSearch selected={village} onSelect={setVillage} />
+      <LocationCheck village={village} onVillage={setVillage} onFix={setFix} confirmOther={other} onConfirmOther={setOther} />
+      <VillageSearch selected={village} onSelect={(v) => (setVillage(v), setOther(false))} label="Change village · ಊರು ಬದಲಿಸಿ" />
       <Field label="Your name · ನಿಮ್ಮ ಹೆಸರು" value={name} onChangeText={setName} placeholder="Your name" />
       <Field label="ಹೆಸರು (Kannada, optional)" value={nameKn} onChangeText={setNameKn} placeholder="ಕನ್ನಡದಲ್ಲಿ" />
-      <Field label="Mobile number (optional, so neighbours can call you)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="98xxx xxxxx" />
+      <Field label="Your mobile number (required: villagers in your village call it in an emergency)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="98xxx xxxxx" />
       <Row style={{ flexWrap: "wrap" }}>
         {LANGS.map((l) => (
           <Chip key={l.key} label={l.label} active={lang === l.key} onPress={() => setLang(l.key)} />
@@ -275,6 +283,8 @@ function FarmerPick({ onBack }: { onBack: () => void }) {
   const { signIn } = useApp();
   const [haveCode, setHaveCode] = useState(false);
   const [village, setVillage] = useState<VillageHit | null>(null);
+  const [fix, setFix] = useState<Fix | null>(null);
+  const [other, setOther] = useState(false);
   const [name, setName] = useState("");
   const [lang, setLang] = useState("kn");
   const [busy, setBusy] = useState(false);
@@ -283,10 +293,12 @@ function FarmerPick({ onBack }: { onBack: () => void }) {
 
   async function register() {
     if (!village || !name.trim()) return setErr("Enter your name and pick your village");
+    const far = villageProblem(fix, village, other);
+    if (far) return setErr(far);
     setBusy(true);
     setErr("");
     try {
-      const p = await api.post<Registered>("/api/people", { name: name.trim(), village_id: village.id, language: lang, role: "farmer", channels: ["app"], keypad_phone: false, notes: "Self-registered in the Minchu app" });
+      const p = await api.post<Registered>("/api/people", { name: name.trim(), village_id: village.id, ...(fix ? { lat: fix.lat, lon: fix.lon } : {}), language: lang, role: "farmer", channels: ["app"], keypad_phone: false, notes: "Self-registered in the Minchu app" });
       await signIn(p, p.token, village.name);
       setIssued({ code: p.token, next: "/farmer" });
     } catch (e) {
@@ -301,7 +313,8 @@ function FarmerPick({ onBack }: { onBack: () => void }) {
   return (
     <Card style={{ gap: 12 }}>
       <Kicker>Your village · ನಿಮ್ಮ ಊರು</Kicker>
-      <VillageSearch selected={village} onSelect={setVillage} />
+      <LocationCheck village={village} onVillage={setVillage} onFix={setFix} confirmOther={other} onConfirmOther={setOther} />
+      <VillageSearch selected={village} onSelect={(v) => (setVillage(v), setOther(false))} label="Change village · ಊರು ಬದಲಿಸಿ" />
       {village ? (
         <>
           <Field label="Your name · ನಿಮ್ಮ ಹೆಸರು" value={name} onChangeText={setName} placeholder="Your name" />

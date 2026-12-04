@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, View } from "react-native";
 import StatusPill from "@/components/StatusPill";
 import { Btn, Card, Kicker, Row, T } from "@/components/ui";
+import { sendHelp } from "@/lib/helpshare";
 import { ageText, household, type HouseholdView } from "@/lib/household";
 import { useApp } from "@/lib/store";
 import { C } from "@/lib/theme";
@@ -35,7 +36,7 @@ export default function FamilyCard() {
   async function report(id: number, name: string, status: "safe" | "help") {
     setBusy(id);
     try {
-      const r = await household.report(id, status);
+      const r = status === "help" ? await sendHelp(id) : await household.report(id, status);
       setMsg(r.queued ? `${name}: saved on this phone, it will be sent when you are online.` : status === "safe" ? `${name}: recorded safe (reported by you).` : `Help request sent for ${name}.`);
       await load();
     } catch (e) {
