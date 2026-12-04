@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 import json
+import logging
+import re
+import time
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -11,6 +14,7 @@ from typing import Any, Iterator
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     DateTime,
     Float,
@@ -20,11 +24,16 @@ from sqlalchemy import (
     Text,
     create_engine,
     event,
+    inspect,
     select,
+    text,
 )
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
-from .config import settings
+from .config import ENGINE_DIR, settings
+
+log = logging.getLogger("minchu.db")
 
 
 class Base(DeclarativeBase):
@@ -35,7 +44,7 @@ class Village(Base):
     __tablename__ = "villages"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    osm_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    osm_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # OSM ids exceed 2**31
     name: Mapped[str] = mapped_column(String(120), index=True)
     name_kn: Mapped[str] = mapped_column(String(120), default="")
     place: Mapped[str] = mapped_column(String(20), default="village")
@@ -302,7 +311,35 @@ class EventLog(Base):
         }
 
 
+_PG_URL = re.compile(r"postgres(?:ql)?(?:\+\w+)?://[^\s'\"]+", re.I)
+
+
+def normalise_url(url: str) -> str:
+    """Turn whatever a provider shows us into a SQLAlchemy URL.
+
+    Neon / Supabase / Render hand out `postgres://...` or `postgresql://...?sslmode=require&channel_binding=require`
+    (and Neon's dashboard even offers a `psql 'postgresql://...'` command). All of those become
+    `postgresql+psycopg://...` with the query string kept (libpq understands sslmode and friends).
+    An empty value means the local SQLite file. Anything else (sqlite://...) is returned untouched."""
+    raw = (url or "").strip().strip("'\"")
+    if not raw:
+        return f"sqlite:///{(ENGINE_DIR / 'var' / 'minchu.db').as_posix()}"
+    m = _PG_URL.search(raw)
+    if m:
+        return re.sub(r"^postgres(?:ql)?(?:\+\w+)?://", "postgresql+psycopg://", m.group(0), flags=re.I)
+    return raw
+
+
+def safe_url(url: str) -> str:
+    """The URL with the password hidden: the only form that may be logged or printed."""
+    try:
+        return make_url(url).render_as_string(hide_password=True)
+    except Exception:  # noqa: BLE001
+        return "<unparseable database url>"
+
+
 def _make_engine(url: str):
+    url = normalise_url(url)
     if url.startswith("sqlite"):
         db_path = url.split("sqlite:///", 1)[-1]
         if db_path and db_path != ":memory:":
@@ -318,6 +355,23 @@ def _make_engine(url: str):
             cur.close()
 
         return eng
+    if url.startswith("postgresql"):
+        # Tuned for a free serverless Postgres (Neon scales to zero and kills idle connections):
+        #  - pre_ping + recycle: never hand out a connection the server already dropped
+        #  - small pool: free tiers cap connections
+        #  - prepare_threshold=None: no server-side prepared statements, so it also works behind PgBouncer
+        #    (Neon's "-pooler" host, Supabase's pooler in transaction mode)
+        #  - keepalives: notice a dead TCP connection in about a minute instead of hanging
+        return create_engine(
+            url,
+            future=True,
+            pool_pre_ping=True,
+            pool_recycle=300,
+            pool_size=5,
+            max_overflow=5,
+            pool_timeout=30,
+            connect_args={"connect_timeout": 10, "prepare_threshold": None, "keepalives": 1, "keepalives_idle": 30, "keepalives_interval": 10, "keepalives_count": 3},
+        )
     return create_engine(url, pool_pre_ping=True, future=True)
 
 
@@ -325,19 +379,152 @@ engine = _make_engine(settings.database_url)
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False, future=True)
 
 
+def dialect_name() -> str:
+    """'sqlite' or 'postgresql'."""
+    return engine.dialect.name
+
+
+def is_persistent() -> bool:
+    """True when data survives a restart of a free host: Postgres yes, the local SQLite file no."""
+    return engine.dialect.name != "sqlite"
+
+
+def server_version() -> str:
+    with engine.connect() as c:
+        if engine.dialect.name == "postgresql":
+            return str(c.execute(text("SHOW server_version")).scalar())
+        return str(c.execute(text("select sqlite_version()")).scalar())
+
+
+def summary() -> dict:
+    """What the log line, /api/health and the db_check CLI show. Never contains the password."""
+    with engine.connect() as c:
+        villages = c.execute(text("SELECT COUNT(*) FROM villages")).scalar()
+        people = c.execute(text("SELECT COUNT(*) FROM people")).scalar()
+    return {"dialect": dialect_name(), "persistent": is_persistent(), "url": engine.url.render_as_string(hide_password=True), "villages": villages, "people": people}
+
+
+def _wait_for_database(attempts: int = 6, base_delay: float = 1.0) -> None:
+    """Neon wakes from scale-to-zero in a few seconds: retry with backoff instead of crashing the boot."""
+    last: Exception | None = None
+    for i in range(1, attempts + 1):
+        try:
+            with engine.connect() as c:
+                c.execute(text("SELECT 1"))
+            return
+        except Exception as exc:  # noqa: BLE001
+            last = exc
+            if engine.dialect.name == "sqlite":
+                raise
+            delay = min(10.0, base_delay * 2 ** (i - 1))
+            log.warning("database not reachable yet (%d/%d): %s; retrying in %.0fs", i, attempts, type(exc).__name__, delay)
+            time.sleep(delay)
+    raise RuntimeError(
+        f"Cannot connect to the database {engine.url.render_as_string(hide_password=True)} after {attempts} tries "
+        f"({type(last).__name__}). Check DATABASE_URL (host, user, password, ?sslmode=require) and that the project is not paused."
+    ) from None
+
+
+_LOCK_KEY = 727_001_001  # arbitrary, fixed: every Minchu instance asks for the same advisory lock
+
+
+@contextmanager
+def startup_lock(timeout: float = 90.0) -> Iterator[None]:
+    """Serialise first-boot work (create tables, migrate, seed) between instances.
+
+    Render keeps the old instance alive while the new one boots, so two engines can start together against one
+    database. A Postgres advisory lock makes the second wait, then see the first one's finished work. No-op on SQLite.
+
+    It is a *transaction-level* lock (`pg_advisory_xact_lock`) held by one open transaction, not a session-level one:
+    Neon's default connection string goes through PgBouncer in transaction mode, where a session lock could be taken on
+    one server connection and "released" on another, leaking it. A transaction stays on one connection, so this is safe
+    behind a pooler too, and the lock is released by ending the transaction, even if this process dies."""
+    if engine.dialect.name != "postgresql":
+        yield
+        return
+    conn = engine.connect()
+    got = False
+    try:
+        deadline = time.monotonic() + timeout
+        while True:
+            got = bool(conn.execute(text("SELECT pg_try_advisory_xact_lock(:k)"), {"k": _LOCK_KEY}).scalar())
+            if got or time.monotonic() > deadline:
+                break
+            time.sleep(0.5)
+        if not got:
+            log.warning("startup lock not acquired after %.0fs; continuing anyway", timeout)
+        yield
+    finally:
+        try:
+            conn.rollback()  # ends the transaction, which releases the lock
+        finally:
+            conn.close()
+
+
 def init_db() -> None:
-    Base.metadata.create_all(engine)
-    _add_missing_columns()
+    _wait_for_database()
+    with startup_lock():
+        Base.metadata.create_all(engine)
+        _add_missing_columns()
+
+
+# (table, column, DDL type). create_all never alters an existing table, so a database made before a column
+# existed gets it here. Add a line when a model gains a nullable column.
+_ADDED_COLUMNS = [("people", "token_hash", "VARCHAR(64)")]
 
 
 def _add_missing_columns() -> None:
-    """create_all never alters an existing table, so a database made before a column existed gets it here."""
-    from sqlalchemy import inspect, text
-
-    have = {c["name"] for c in inspect(engine).get_columns("people")}
-    if "token_hash" not in have:
+    insp = inspect(engine)
+    pg = engine.dialect.name == "postgresql"
+    for table, column, ddl in _ADDED_COLUMNS:
+        if not insp.has_table(table):
+            continue
+        if column in {c["name"] for c in insp.get_columns(table)}:
+            continue
         with engine.begin() as conn:
-            conn.execute(text("ALTER TABLE people ADD COLUMN token_hash VARCHAR(64)"))
+            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {'IF NOT EXISTS ' if pg else ''}{column} {ddl}"))
+        log.info("migrated: added %s.%s", table, column)
+
+
+def sync_sequences(tables: tuple[str, ...] = ("villages", "people"), session: Session | None = None) -> None:
+    """After rows were inserted with explicit ids, move Postgres' id counter past them.
+
+    SQLite does this by itself; Postgres does not, and the next `INSERT` without an id would collide with row 1.
+    Pass `session` to do it inside a transaction that is still open (the seed needs that: it inserts rows with ids
+    and then more rows without, before committing)."""
+    if engine.dialect.name != "postgresql":
+        return
+
+    def run(conn) -> None:  # noqa: ANN001
+        for t in tables:  # constants, never user input
+            conn.execute(text(f"SELECT setval(pg_get_serial_sequence('{t}', 'id'), COALESCE((SELECT MAX(id) FROM {t}), 0) + 1, false)"))
+
+    if session is not None:
+        run(session)
+    else:
+        with engine.begin() as conn:
+            run(conn)
+
+
+def _sanitise_strings(mapper, connection, target) -> None:  # noqa: ANN001
+    """SQLite ignores VARCHAR(n) and accepts NUL bytes; Postgres rejects both with a 500. Make them behave alike:
+    clip over-long text to the column's length and drop NULs, for everything users can type (names, notes, tokens)."""
+    for attr in mapper.column_attrs:
+        col = attr.columns[0]
+        if not isinstance(col.type, String):
+            continue
+        val = target.__dict__.get(attr.key)
+        if not isinstance(val, str):
+            continue
+        clean = val.replace("\x00", "")
+        if col.type.length and len(clean) > col.type.length:
+            clean = clean[: col.type.length]
+        if clean != val:
+            setattr(target, attr.key, clean)
+
+
+event.listen(Base, "before_insert", _sanitise_strings, propagate=True)
+event.listen(Base, "before_update", _sanitise_strings, propagate=True)
 
 
 @contextmanager
@@ -368,8 +555,16 @@ __all__ = [
     "SessionLocal",
     "Storm",
     "Village",
+    "dialect_name",
     "engine",
     "init_db",
+    "is_persistent",
+    "normalise_url",
+    "safe_url",
     "select",
+    "server_version",
     "session_scope",
+    "startup_lock",
+    "summary",
+    "sync_sequences",
 ]

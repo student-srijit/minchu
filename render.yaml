@@ -18,16 +18,14 @@ services:
       - key: MINCHU_ADMIN_TOKEN
         generateValue: true
       # PUBLIC_BASE_URL is optional: on Render the engine falls back to RENDER_EXTERNAL_URL by itself.
-      - key: ANTHROPIC_API_KEY
+      # Everything below is free. Set them in the Render dashboard (sync: false = never stored in this file).
+      # Free persistent Postgres (Neon): without it the free server forgets all registrations on every restart.
+      - key: DATABASE_URL
         sync: false
-      - key: SARVAM_API_KEY
+      # Groq (free tier): the AI situation brief, Kannada speech-to-text and "Ask Minchu".
+      - key: GROQ_API_KEY
         sync: false
-      - key: TWILIO_ACCOUNT_SID
-        sync: false
-      - key: TWILIO_AUTH_TOKEN
-        sync: false
-      - key: TWILIO_FROM_NUMBER
-        sync: false
+      # Telegram bot token from @BotFather (free): alerts with a Kannada voice note.
       - key: TELEGRAM_BOT_TOKEN
         sync: false
 

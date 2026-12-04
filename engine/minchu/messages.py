@@ -1,8 +1,8 @@
 """Alert wording in Kannada, Hindi, Telugu and English.
 
-These hand-written templates are the safety baseline. Claude can personalise
-them (local landmarks, natural phrasing), but any AI text is checked against
-the template's must-haves and falls back to this text if it fails.
+These hand-written templates ARE the alert: every warning, danger and all-clear sent to a
+person is exactly this text (plus the DRILL/TEST label when it applies). AI is never in the
+alert path, so a missing key or an outage can never change or delay a warning.
 """
 
 from __future__ import annotations
@@ -120,6 +120,7 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "te": "మీ సహాయ అభ్యర్థన అందింది. గ్రామ వాలంటీర్ త్వరలో మిమ్మల్ని సంప్రదిస్తారు. వీలైతే పక్కా భవనంలోనే ఉండండి.",
         "en": "Your request for help has been received. The village volunteer will contact you shortly. Stay inside a pucca building if you can.",
     },
+    # spoken when a keypad press is not understood (the optional Twilio demo call)
     "repeat_prompt": {
         "kn": "ಸುರಕ್ಷಿತವಾಗಿದ್ದರೆ 1, ಸಹಾಯ ಬೇಕಿದ್ದರೆ 2, ಮತ್ತೆ ಕೇಳಲು 9 ಒತ್ತಿ.",
         "hi": "सुरक्षित हैं तो 1, मदद के लिए 2, फिर से सुनने के लिए 9 दबाएँ।",
@@ -134,14 +135,6 @@ SMS_HEADER = {
     "watch": {"kn": "🟠 ಮಿಂಚು ಮುನ್ಸೂಚನೆ", "hi": "🟠 बिजली पूर्वानुमान", "te": "🟠 పిడుగు సూచన", "en": "🟠 LIGHTNING WATCH"},
     "all_clear": {"kn": "🟢 ಅಪಾಯ ಕಳೆದಿದೆ", "hi": "🟢 ख़तरा टला", "te": "🟢 ప్రమాదం తొలగింది", "en": "🟢 ALL CLEAR"},
 }
-
-SMS_REPLY_HINT = {
-    "kn": "ಸುರಕ್ಷಿತ: 1 ಎಂದು ಉತ್ತರಿಸಿ. ಸಹಾಯ: 2",
-    "hi": "सुरक्षित: 1 लिखकर भेजें। मदद: 2",
-    "te": "సురక్షితం: 1 అని జవాబివ్వండి. సహాయం: 2",
-    "en": "Reply 1 if safe, 2 for help.",
-}
-
 
 # A drill (simulated storm) must never look like a real warning to a real person.
 DRILL_PREFIX = {
@@ -220,22 +213,74 @@ def render(level: str, lang: str, *, eta: float | None = None, shelter: dict | N
     return AlertText(text=text, lang=lang, level=level)
 
 
-def sms_text(level: str, lang: str, body: str, village: str) -> str:
+def chat_text(level: str, lang: str, body: str, village: str) -> str:
+    """The short chat-message form of an alert: a header line with the level and village, then the text."""
     lang = lang if lang in LANG_NAMES else "en"
     head = SMS_HEADER.get(level, SMS_HEADER["warning"]).get(lang, "")
-    hint = SMS_REPLY_HINT[lang] if level in {"warning", "danger"} else ""
     parts = [f"{head} · {village}" if village else head, body]
-    if hint and "1" not in body[-40:]:
-        parts.append(hint)
     return "\n".join(p for p in parts if p)
 
 
-def validate_ai_text(text: str, level: str, eta: int) -> bool:
-    """AI output must keep the safety-critical parts of the template."""
-    if not text or len(text) > 520:
-        return False
-    if level in {"warning", "danger"} and ("1" not in text or "2" not in text):
-        return False
-    if level == "warning" and eta and str(eta) not in text:
-        return False
-    return True
+# Standing safety advice (the "Ask Minchu" fallback and its grounding). Mirrors the app's offline guide.
+EMERGENCY = {
+    "kn": "ತುರ್ತು: 112 (ಆಂಬ್ಯುಲೆನ್ಸ್: 108).",
+    "hi": "आपातकाल: 112 (एम्बुलेंस: 108)।",
+    "te": "అత్యవసరం: 112 (అంబులెన్స్: 108).",
+    "en": "Emergency: 112 (ambulance: 108).",
+}
+
+SAFETY_TIPS = {
+    "kn": (
+        "ಮಿಂಚು ಸುರಕ್ಷತೆ: 1) ಮಿಂಚು ಕಂಡ ನಂತರ 30 ಸೆಕೆಂಡ್‌ಗಿಂತ ಕಡಿಮೆಯಲ್ಲಿ ಗುಡುಗು ಕೇಳಿದರೆ ತಕ್ಷಣ ಪಕ್ಕಾ ಕಟ್ಟಡ ಅಥವಾ ಮುಚ್ಚಿದ ವಾಹನದ ಒಳಗೆ ಹೋಗಿ; "
+        "ಕೊನೆಯ ಗುಡುಗಿನ ನಂತರ 30 ನಿಮಿಷ ಒಳಗೇ ಇರಿ. 2) ಒಂಟಿ ಮರ, ತೆರೆದ ಹೊಲ, ಬೆಟ್ಟದ ಮೇಲ್ಭಾಗ, ನೀರು, ತಗಡಿನ ಶೆಡ್, ವಿದ್ಯುತ್ ಕಂಬದಿಂದ ದೂರವಿರಿ; ಕಬ್ಬಿಣದ ಉಪಕರಣ, ಕೊಡೆ ಹಿಡಿಯಬೇಡಿ. "
+        "3) ಕಟ್ಟಡ ಹತ್ತಿರ ಇಲ್ಲದಿದ್ದರೆ ಕಾಲು ಜೋಡಿಸಿ ಕುಕ್ಕರಗಾಲಿನಲ್ಲಿ ಕುಳಿತು, ತಲೆ ಬಗ್ಗಿಸಿ, ಕಿವಿ ಮುಚ್ಚಿ; ನೆಲದ ಮೇಲೆ ಮಲಗಬೇಡಿ. "
+        "4) ಸಿಡಿಲು ಬಡಿದವರನ್ನು ಮುಟ್ಟುವುದು ಸುರಕ್ಷಿತ: ಸುರಕ್ಷಿತ ಜಾಗಕ್ಕೆ ಸರಿಸಿ, ಉಸಿರಾಡದಿದ್ದರೆ CPR ಮಾಡಿ ಮತ್ತು 108 ಗೆ ಕರೆ ಮಾಡಿ."
+    ),
+    "hi": (
+        "बिजली से सुरक्षा: 1) चमक के 30 सेकंड के भीतर गड़गड़ाहट सुनाई दे तो तुरंत पक्की इमारत या बंद गाड़ी के अंदर जाएँ; आख़िरी गड़गड़ाहट के बाद 30 मिनट अंदर रहें। "
+        "2) अकेले पेड़, खुले खेत, पहाड़ी की चोटी, पानी, टिन के शेड और बिजली के खंभे से दूर रहें; लोहे के औज़ार या छाता न पकड़ें। "
+        "3) इमारत पास न हो तो पैर जोड़कर उकड़ूँ बैठें, सिर झुकाएँ, कान ढकें; ज़मीन पर न लेटें। "
+        "4) बिजली गिरने से घायल व्यक्ति को छूना सुरक्षित है: उसे सुरक्षित जगह ले जाएँ, साँस न चल रही हो तो CPR दें और 108 पर कॉल करें।"
+    ),
+    "te": (
+        "పిడుగు భద్రత: 1) మెరుపు కనిపించిన 30 సెకన్లలోపు ఉరుము వినిపిస్తే వెంటనే పక్కా భవనం లేదా మూసిన వాహనం లోపలికి వెళ్లండి; చివరి ఉరుము తర్వాత 30 నిమిషాలు లోపలే ఉండండి. "
+        "2) ఒంటరి చెట్టు, తెరిచిన పొలం, కొండ శిఖరం, నీరు, రేకుల షెడ్డు, విద్యుత్ స్తంభం నుండి దూరంగా ఉండండి; ఇనుప పనిముట్లు, గొడుగు పట్టుకోకండి. "
+        "3) భవనం దగ్గరలో లేకపోతే కాళ్లు దగ్గరగా పెట్టి కూర్చుని, తల వంచి, చెవులు మూసుకోండి; నేలపై పడుకోకండి. "
+        "4) పిడుగు తగిలిన వ్యక్తిని ముట్టుకోవడం సురక్షితం: సురక్షిత స్థలానికి తరలించండి, ఊపిరి ఆడకపోతే CPR చేసి 108కి కాల్ చేయండి."
+    ),
+    "en": (
+        "Lightning safety: 1) If you see a flash and hear thunder within 30 seconds, go inside a pucca building or a closed vehicle now; stay in for 30 minutes after the last thunder. "
+        "2) Stay away from lone trees, open fields, hilltops, water, tin sheds and electric poles; do not hold iron tools or an umbrella. "
+        "3) No building near? Crouch low on the balls of your feet with your feet together, head tucked, hands over your ears; do not lie flat. "
+        "4) A person struck by lightning carries no charge, so it is safe to touch them: move them to shelter and, if they are not breathing, give CPR and call 108."
+    ),
+}
+
+
+# What to do right now, worded for a chat reply (no keypad instructions).
+NOW_TEXT = {
+    "warning": {
+        "kn": "⚠️ ಮಿಂಚು ಎಚ್ಚರಿಕೆ: ಸುಮಾರು {eta} ನಿಮಿಷದಲ್ಲಿ {village} ಗೆ ಗುಡುಗು-ಮಿಂಚು ಬರಲಿದೆ. ಈಗಲೇ ಹತ್ತಿರದ ಪಕ್ಕಾ ಕಟ್ಟಡಕ್ಕೆ ಹೋಗಿ: {shelter}.",
+        "hi": "⚠️ बिजली की चेतावनी: लगभग {eta} मिनट में {village} में आंधी और बिजली पहुँचेगी। अभी नज़दीकी पक्की इमारत में जाएँ: {shelter}।",
+        "te": "⚠️ పిడుగు హెచ్చరిక: సుమారు {eta} నిమిషాల్లో {village} కు ఉరుములు, పిడుగులు రానున్నాయి. ఇప్పుడే దగ్గరలోని పక్కా భవనానికి వెళ్లండి: {shelter}.",
+        "en": "⚠️ Lightning warning: a thunderstorm will reach {village} in about {eta} minutes. Go to the nearest pucca building now: {shelter}.",
+    },
+    "danger": {
+        "kn": "🔴 ಅಪಾಯ: {village} ಹತ್ತಿರ ಈಗಲೇ ಸಿಡಿಲು ಬೀಳುತ್ತಿದೆ. ತಕ್ಷಣ ಪಕ್ಕಾ ಕಟ್ಟಡದ ಒಳಗೆ ಹೋಗಿ: {shelter}.",
+        "hi": "🔴 ख़तरा: {village} के पास अभी बिजली गिर रही है। तुरंत पक्की इमारत के अंदर जाएँ: {shelter}।",
+        "te": "🔴 ప్రమాదం: {village} దగ్గర ఇప్పుడే పిడుగులు పడుతున్నాయి. వెంటనే పక్కా భవనంలోకి వెళ్లండి: {shelter}.",
+        "en": "🔴 Danger: lightning is striking near {village} right now. Get inside a pucca building immediately: {shelter}.",
+    },
+}
+
+
+def safety_answer(lang: str, level: str | None = None, eta: float | None = None, shelter: dict | None = None, village: str = "") -> str:
+    """The fixed (no-AI) reply to a safety question: what to do right now for the village's level, then the standing
+    tips and the emergency numbers. Used when there is no Groq key or the AI is down."""
+    lang = lang if lang in LANG_NAMES else "en"
+    parts = []
+    if level in {"warning", "danger"}:
+        parts.append(NOW_TEXT[level][lang].format(eta=round_eta(eta), shelter=shelter_phrase(shelter, lang), village=village or ""))
+    parts.append(SAFETY_TIPS[lang])
+    parts.append(EMERGENCY[lang])
+    return "\n\n".join(parts)

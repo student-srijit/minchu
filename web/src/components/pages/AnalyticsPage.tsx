@@ -41,7 +41,7 @@ export default function AnalyticsPage() {
         <StatTile label="Mapped shelters" value={pct(c.villages_with_shelter, c.villages)} icon={<Building2 className="size-3" />} sub={`${full(c.villages_with_shelter)} villages`} />
         <StatTile label="Population" value={compact(c.population)} icon={<Users className="size-3" />} sub="in covered villages" />
         <StatTile label="Registered" value={compact(c.registered)} icon={<Users className="size-3" />} sub={c.registered > c.registered_real ? `${full(c.registered_real)} real, rest simulated` : "real registrations"} />
-        <StatTile label="Keypad phones" value={pct(c.keypad_phones, c.registered)} icon={<Smartphone className="size-3" />} sub="no app needed" />
+        <StatTile label="No smartphone" value={pct(c.keypad_phones, c.registered)} icon={<Smartphone className="size-3" />} sub="siren + volunteer check-on" />
         <StatTile label="Beacons" value={c.beacons} icon={<RadioTower className="size-3" />} sub="village sirens" />
       </div>
 

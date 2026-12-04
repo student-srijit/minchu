@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Download, Satellite, Send, UserPlus } from "lucide-react";
+import { AlarmClock, ClipboardCheck, Download, MessageCircleQuestion, Satellite, Send, UserPlus } from "lucide-react";
 import { useConfig } from "@/lib/config";
 
 export const APK_URL = "https://github.com/student-srijit/minchu/releases/latest/download/MinchuMitra.apk";
@@ -27,6 +27,17 @@ export default function HeroActions() {
       <a href={APK_URL} className="inline-flex h-12 items-center gap-2 rounded-xl border border-line-2 px-5 font-semibold hover:bg-panel-2">
         <Download className="size-4" /> Download the Android app
       </a>
+      <div className="flex w-full flex-wrap gap-x-5 gap-y-2 text-sm">
+        <Link href="/clock" className="inline-flex items-center gap-1.5 font-semibold text-bolt hover:underline">
+          <AlarmClock className="size-4" /> Field safety clock: when to leave the field
+        </Link>
+        <Link href="/ask" className="inline-flex items-center gap-1.5 text-muted hover:text-text">
+          <MessageCircleQuestion className="size-4" /> Ask Minchu
+        </Link>
+        <Link href="/judges" className="inline-flex items-center gap-1.5 text-muted hover:text-text">
+          <ClipboardCheck className="size-4" /> For judges: 3-minute tour
+        </Link>
+      </div>
     </div>
   );
 }

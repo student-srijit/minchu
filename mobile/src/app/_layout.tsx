@@ -16,7 +16,9 @@ export default function RootLayout() {
           <Stack.Screen name="(mitra)" />
           <Stack.Screen name="farmer" />
           <Stack.Screen name="settings" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
+          <Stack.Screen name="accounts" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
           <Stack.Screen name="guide" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
+          <Stack.Screen name="ask" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
         </Stack>
         <AlertModal />
       </AppProvider>

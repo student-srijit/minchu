@@ -3,6 +3,8 @@ import { Text, useWindowDimensions, View } from "react-native";
 import Icon from "@/components/Icon";
 import LevelCard from "@/components/LevelCard";
 import Radar from "@/components/Radar";
+import SafetyClock from "@/components/SafetyClock";
+import SawLightning from "@/components/SawLightning";
 import SceneBanner from "@/components/SceneBanner";
 import TopBar from "@/components/TopBar";
 import { Btn, Card, Kicker, Row, Screen, T } from "@/components/ui";
@@ -38,6 +40,11 @@ export default function MitraHome() {
           <Btn variant="primary" title="Open check-on list" icon={<Icon name="users" size={18} color={C.boltInk} />} onPress={() => router.navigate("/checkon")} />
         </Card>
       )}
+
+      <SafetyClock />
+
+      <SawLightning />
+      <Btn variant="solid" size="lg" title="Ask Minchu · ಮಿಂಚುವನ್ನು ಕೇಳಿ" sub="Speak or type your question" icon={<Icon name="mic" size={20} color={C.bolt} />} onPress={() => router.push("/ask")} />
 
       <Card style={{ gap: 12, alignItems: "stretch" }}>
         <Row style={{ justifyContent: "space-between" }}>

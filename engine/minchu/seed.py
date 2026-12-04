@@ -12,7 +12,7 @@ from datetime import datetime
 from sqlalchemy import func, insert, select
 
 from .config import DATA_DIR, settings
-from .db import Beacon, Person, Village, session_scope
+from .db import Beacon, Person, Village, session_scope, startup_lock, sync_sequences
 from .geo import haversine_km
 from .simulator import SCENARIOS
 
@@ -62,6 +62,14 @@ def nearest_village(villages: list[Village], lat: float, lon: float, need_kn: bo
 
 
 def seed_if_empty() -> None:
+    """Seed a brand-new database once. Safe to call on every boot and from two instances at once: the
+    startup lock makes a second instance wait and then find the villages already there."""
+    with startup_lock():
+        _seed_if_empty()
+        sync_sequences()  # explicit ids were inserted: keep Postgres' counters ahead of them
+
+
+def _seed_if_empty() -> None:
     with session_scope() as s:
         if s.scalar(select(func.count()).select_from(Village)):
             return
@@ -91,8 +99,6 @@ def seed_if_empty() -> None:
                 for v in region["villages"]
             ],
         )
-
-    with session_scope() as s:
         villages = list(s.scalars(select(Village)))
         if settings.seed_demo:  # fake villagers, demo people and the demo beacon: never in a live deployment
             rows = []
@@ -137,6 +143,7 @@ def seed_if_empty() -> None:
                     )
                     pid += 1
             s.execute(insert(Person), rows)
+            sync_sequences(("people",), s)  # the demo people below are added without ids
             log.info("seeded %d synthetic villagers", len(rows))
 
             # demo people (non-synthetic: they ring the phone simulator or a real phone)
@@ -144,7 +151,7 @@ def seed_if_empty() -> None:
                 sc = SCENARIOS[sid]
                 v = nearest_village(villages, *sc.demo_point)
                 primary = sid == "raichur_squall"
-                phone = settings.demo_phone if primary else ""
+                phone = (settings.demo_phones[0] if settings.demo_phones else "") if primary else ""
                 s.add(
                     Person(
                         name=name,
@@ -198,8 +205,8 @@ def sync_demo_phone() -> None:
         p = s.scalar(select(Person).where(Person.is_demo.is_(True), Person.role != "volunteer").order_by(Person.id))
         if p is None:
             return
-        want = settings.demo_phone
+        want = settings.demo_phones[0] if settings.demo_phones else ""
         if p.phone != want:
             p.phone = want
-            p.channels = "voice,sms" if want else "voice"
+            p.channels = "voice"
             p.language = settings.demo_language

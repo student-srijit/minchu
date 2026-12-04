@@ -1,17 +1,18 @@
 # ⚡ Minchu · ಮಿಂಚು
-### The lightning warning that reaches the field
+### The lightning warning that reaches the field, free by default
 
-Lightning killed **2,558 people in India in 2023**, about 40% of all deaths from natural forces and more than any other natural hazard (NCRB, *Accidental Deaths & Suicides in India 2023*). India can already detect lightning: Karnataka has a sensor network and the Sidilu app, and IMD runs Damini. The gap is the **last mile**. Those are smartphone apps that show text. The people who die are farmers, labourers and shepherds in open fields with **keypad phones**. Many can't read, and none of them open apps.
+Lightning killed **2,558 people in India in 2023**, about 40% of all deaths from natural forces and more than any other natural hazard (NCRB, *Accidental Deaths & Suicides in India 2023*). India can already detect lightning: Karnataka has a sensor network and the Sidilu app, and IMD runs Damini. The gap is the **last mile**. Those are smartphone apps that show text. The people who die are farmers, labourers and shepherds in open fields. Many can't read, and many have only a keypad phone.
 
-**Minchu** gets the warning to them and **checks that it arrived**:
+**Minchu** gets the warning to the household and the village, and **checks that it arrived**. It is free by default: no paid API, no telephony bill, nothing per alert. (One optional demo call to your own verified phone uses a Twilio free trial; it is off unless you set it up.)
 
-1. **Detect.** Track thunderstorm cells (live Open-Meteo data or a sensor feed) and project each one 75 minutes ahead along its steering wind.
-2. **Decide.** Give every village an ETA. **Watch** (≤60 min) goes to volunteers and lights beacons amber. **Warning** (≤30 min) calls everyone. **Danger** means strikes within 10 km.
-3. **Reach.** A **voice call in Kannada** (or Hindi or Telugu) names the village's nearest pucca building and its direction (*"Government Hospital Jawalagera, 350 m south-east"*). SMS, Telegram and WhatsApp go out too, and a **₹400 ESP32 siren** warns people without phones.
-4. **Confirm.** **Press 1 if safe, 2 for help.** No answer after 3 tries puts the person on the **village volunteer's check-on list**.
+1. **Detect.** Track thunderstorm cells (live Open-Meteo data, with MET Norway as an automatic fallback) and project each one 75 minutes ahead along its steering wind.
+2. **Decide.** Give every village an ETA. **Watch** (≤60 min) goes to volunteers and lights beacons amber. **Warning** (≤30 min) alerts everyone registered. **Danger** means strikes within 10 km.
+3. **Reach.** A **Telegram message with a Kannada voice note** (or Hindi or Telugu) names the village's nearest pucca building and its direction (*"Government Hospital Jawalagera, 350 m south-east"*). The **Minchu app** gets the same alert as a full-screen takeover. A **₹400 ESP32 siren** at the village warns everyone nearby, phone or not.
+4. **Confirm.** One tap on **I'm safe** or **Need help**. Everyone who has not confirmed, and everyone the alert could not reach, goes on the **village volunteer's check-on list**, with help requests first.
 5. **All clear** after 30 quiet minutes (the 30-30 rule), followed by an automatic **post-storm report** for the district office.
+6. **Ask.** **Ask Minchu** answers lightning-safety questions in Kannada, Hindi, Telugu or English (website, Telegram), using Groq's free AI tier, and falls back to the built-in safety guide when AI is off.
 
-> Designed around one person: **Basamma, 46**, a cotton farmer in Jawalagera (Sindhanur taluk) with a ₹1,200 keypad phone.
+> Designed around one person: **Basamma, 46**, a cotton farmer in Jawalagera (Sindhanur taluk). Her phone is a ₹1,200 keypad phone. Free channels cannot ring a keypad phone, so she is covered the way many households are: the family smartphone gets the Telegram alert, the village siren covers her in the field, and her volunteer has her on the check-on list. A paid telephony provider could be plugged in later; see [the pitch notes](docs/PITCH.md).
 
 ---
 
@@ -23,7 +24,9 @@ Lightning killed **2,558 people in India in 2023**, about 40% of all deaths from
   </a>
 </p>
 
-Scan the code with your phone camera, or [**download MinchuMitra.apk**](https://github.com/student-srijit/minchu/releases/latest/download/MinchuMitra.apk) (29 MB, Android 7.0+, 64-bit ARM), then open it and allow "Install unknown apps". It connects to the live engine by itself, keeps working offline, and has an on-device **demo mode** for trying it with no internet. All releases: [Releases](https://github.com/student-srijit/minchu/releases).
+Scan the code with your phone camera, or [**download MinchuMitra.apk**](https://github.com/student-srijit/minchu/releases/latest/download/MinchuMitra.apk) (about 29 MB, Android 7.0+, 64-bit ARM), then open it and allow "Install unknown apps". It connects to the live engine by itself and keeps working offline. Each person gets a personal sign-in code; one phone can remember several people (a farmer and a volunteer, or a family) and switch between them with one tap. All releases: [Releases](https://github.com/student-srijit/minchu/releases).
+
+**Telegram:** open [t.me/Minchuhelpbot](https://t.me/Minchuhelpbot), send `/start`, pick your village and language. The website's [Join page](https://minchu-web.onrender.com/join) shows the QR.
 
 ---
 
@@ -31,12 +34,12 @@ Scan the code with your phone camera, or [**download MinchuMitra.apk**](https://
 
 | Path | What |
 |---|---|
-| [`engine/`](engine/) | **FastAPI engine** (Python): storm tracking, nowcasting, the alert decisions, delivery to every channel with retries and escalation, the Twilio IVR, the Telegram bot, Claude and Sarvam integration, WebSocket realtime, and a SQLite or Postgres database. 56 tests. |
-| [`web/`](web/) | **Next.js 16 command centre**: live map (1,490 real villages, storm cells, 60-minute threat cones, animated lightning), KPIs, AI situation brief, live feed, check-on list, village drawer with a Kannada call preview, **phone simulator**, beacon pages, analytics, storm reports, QR join page, integration status. |
-| [`mobile/`](mobile/) | **Expo app "Minchu Mitra"** (offline-first, builds to an APK): volunteer mode (village status, storm radar, check-on list, register villagers, field reports) and farmer mode (big voice-first "I'm safe" screen). Connects to the cloud by itself, keeps working with no internet (saved data, bundled villages, on-phone voice, actions queued and sent later), signs people in with a personal code, and has an offline Kannada safety guide. |
+| [`engine/`](engine/) | **FastAPI engine** (Python): storm tracking, nowcasting, the alert decisions, delivery over Telegram and the app with escalation to the volunteer check-on list, the Telegram bot, Groq AI (officer brief, post-storm report, speech-to-text, Ask Minchu), WebSocket realtime, and a SQLite or Postgres database. 99 tests pass (8 more need a Postgres URL). |
+| [`web/`](web/) | **Next.js 16 command centre**: live map (1,490 real villages, storm cells, 60-minute threat cones, animated lightning), KPIs, AI situation brief, live feed, check-on list, village drawer with an alert preview in four languages, beacon pages, analytics, storm reports, QR join page, **Ask Minchu** (`/ask`), the open-data page (`/data`), integration status, and a development-only phone simulator. |
+| [`mobile/`](mobile/) | **Expo app "Minchu Mitra" 1.3.0** (offline-first, builds to an APK): volunteer mode (village status, storm radar, check-on list, register villagers, field reports) and farmer mode (big voice-first "I'm safe" screen). Keeps working with no internet (saved data, bundled villages, on-phone voice, actions queued and sent later), personal sign-in codes, saved accounts with one-tap switching, and an offline Kannada safety guide. |
 | [`firmware/`](firmware/) | **ESP32 village beacon**: siren plus red/amber/green light, HTTP polling or MQTT. |
-| [`data/storm-history/`](data/storm-history/) | **Dataset:** hourly thunderstorm indicators for the 20 taluks of Raichur, Yadgir and Koppal (Oct 2025 to Nov 2026, from Open-Meteo). Model-derived, not observed strikes; the [data card](data/storm-history/README.md) lists the limits. Rebuild with `engine/scripts/build_storm_history.py`. |
-| [`docs/`](docs/) | [Demo script](docs/DEMO.md) · [Pitch & judge Q&A](docs/PITCH.md) · [Architecture](docs/ARCHITECTURE.md) · [**Deploy to Render**](docs/DEPLOY.md) |
+| [`data/storm-history/`](data/storm-history/) | **Open dataset:** hourly thunderstorm indicators for the 20 taluks of Raichur, Yadgir and Koppal (Oct 2025 to Nov 2026, from Open-Meteo): 84 thunder days, 54 of them widespread. Model-derived, not observed strikes; the [data card](data/storm-history/README.md) lists the limits. Rebuild with `engine/scripts/build_storm_history.py`; charted on the website's `/data` page. |
+| [`docs/`](docs/) | [Demo script](docs/DEMO.md) · [Pitch & judge Q&A](docs/PITCH.md) · [Architecture](docs/ARCHITECTURE.md) · [**Deploy to Render**](docs/DEPLOY.md) · [**Free database (Neon)**](docs/DB.md) |
 
 **Live website:** https://minchu-web.onrender.com (static, always instant). **Engine (API behind it):** https://minchu-engine.onrender.com (free tier: it sleeps when idle, so open `/api/health` a minute before a demo). Deploy notes in [docs/DEPLOY.md](docs/DEPLOY.md).
 
@@ -61,62 +64,70 @@ cd engine && python -m venv .venv && .venv/Scripts/pip install -r requirements.t
 cd web && npm install && npm run dev            # http://localhost:3000
 ```
 
-By default the engine runs **live**, the way it is deployed:
+With no keys at all the engine still runs **live**, the way it is deployed:
 
 - **Real weather** over Raichur, Yadgir and Koppal (Open-Meteo, with MET Norway as an automatic fallback), real OpenStreetMap villages and shelters, and **only people who actually register** (the Telegram bot, the Android app, volunteers). Nothing is pre-filled.
 - The dashboard honestly shows "no thunderstorm" until one is detected.
 - The operator can run a **Drill** (needs the admin token): a simulated storm over the real registered people. Every message it sends is prefixed *"DRILL: this is a practice alert, not real lightning"* (in Kannada, Hindi, Telugu or English), so a drill can never be mistaken for a real warning.
+- Without `DATABASE_URL` the data lives in a SQLite file. On a free host that file is erased on every restart; see [docs/DB.md](docs/DB.md) to keep it on a free Postgres.
 
 **Full simulation for development** (never in production): `MINCHU_SEED_DEMO=1 MINCHU_MODE=sim` also creates about 14k fake villagers and demo people, so you can run a whole storm on one laptop:
 
 1. Open **http://localhost:3000/dashboard** and press **Start storm** (Sindhanur–Manvi–Raichur squall line).
-2. Open **http://localhost:3000/phone** and tap **Switch on**. When the storm is about 30 minutes from the demo village, the phone **rings in Kannada**. Press **1**.
+2. Open **http://localhost:3000/phone**, the development phone simulator, and tap **Switch on**. When the storm is about 30 minutes from the demo village, the simulated alert arrives. Press **1**.
 3. Watch villages turn amber → orange → red, lightning flash, people confirm safe, help requests appear, and volunteers get check-on lists. The all-clear and the post-storm report follow.
 
-The first boot seeds the database from `engine/minchu/data/region.json`: the OpenStreetMap villages and shelters (and one beacon page per taluk). With `MINCHU_SEED_DEMO=1` it also adds about 14k **simulated** registered villagers. Simulated people have `SIM-` numbers and are never actually dialled. To rebuild the dataset: `cd engine && python -m scripts.build_dataset`.
+The first boot seeds the database from `engine/minchu/data/region.json`: the OpenStreetMap villages and shelters (and one beacon page per taluk). With `MINCHU_SEED_DEMO=1` it also adds about 14k **simulated** registered villagers. Simulated people have `SIM-` numbers and are never contacted. To rebuild the village dataset: `cd engine && python -m scripts.build_dataset`.
 
-## Turn on real channels (all optional, all free or free-trial)
+## Free services and keys
 
-Copy `engine/.env.example` to `engine/.env`. Each key switches on one integration, and **Integrations** in the web app shows what's live.
+Every service is free by default and **every key is optional**. The only exception is the optional Twilio free-trial demo call (last row), which you can ignore. Copy `engine/.env.example` to `engine/.env`; **Integrations** in the web app (and `/api/integrations/check`) shows what is live.
 
 | Service | Key | What it adds |
 |---|---|---|
 | **OpenStreetMap** (Overpass) | – | Real villages, taluks and named shelters (bundled) |
-| **Open-Meteo** | – | Live thunderstorm detection (`Go live`) and the weather strip |
-| **Claude** | `ANTHROPIC_API_KEY` | Personalised alert wording (checked against the safety template), situation briefs, post-storm reports |
-| **Sarvam AI** | `SARVAM_API_KEY` | Natural Kannada/Hindi/Telugu voice; speech-to-text. **gTTS** is the free fallback voice |
-| **Twilio** | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` (+ `PUBLIC_BASE_URL`) | Real voice calls with keypress capture, SMS (reply 1/2), helpline |
-| **WhatsApp** (Twilio sandbox) | `TWILIO_WHATSAPP_FROM` | WhatsApp alerts with the voice note |
-| **Telegram** | `TELEGRAM_BOT_TOKEN` | Free self-registration bot: pick a village, get text and a voice note with **I'm safe / Need help** buttons |
+| **Open-Meteo** | – | Live thunderstorm detection and the weather strip |
+| **MET Norway** | – | Automatic weather fallback when Open-Meteo refuses us (it does on some cloud hosts) |
+| **Telegram** | `TELEGRAM_BOT_TOKEN` (free, from @BotFather) | The alert channel: self-registration, text plus a Kannada voice note with **I'm safe / Need help** buttons, `/status`, `/ask` |
+| **Groq** (free tier) | `GROQ_API_KEY` (console.groq.com) | The AI situation brief for officers, the post-storm report, Kannada/Hindi/Telugu speech-to-text, **Ask Minchu**. Alerts never depend on it: they are fixed, hand-checked templates |
+| **gTTS** (Google Translate voice) | – | The Kannada/Hindi/Telugu voice notes |
 | **Expo push** | – | Mitra app notifications |
-| **MQTT** (HiveMQ) | `MQTT_ENABLED=1` | Push to ESP32 beacons |
-| **Supabase / Postgres** | `DATABASE_URL` (+ `pip install "psycopg[binary]"`) | Hosted database instead of SQLite |
+| **MQTT** (public HiveMQ) | `MQTT_ENABLED=1` | Push to ESP32 beacons (they can also just poll over HTTP) |
+| **Twilio trial** (optional, demo only, **not free forever**) | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, `MINCHU_DEMO_PHONE` | One verified phone (yours) rings in Kannada during a drill and you press 1 to confirm. The engine only ever calls the numbers listed in `MINCHU_DEMO_PHONE`, never a villager. Steps: [docs/DEPLOY.md](docs/DEPLOY.md) |
+| **Neon Postgres** (free) | `DATABASE_URL` | Keeps people, sign-in codes, alerts and reports across restarts. Setup in [docs/DB.md](docs/DB.md) |
 
-**Real call to a judge's phone:** set `MINCHU_DEMO_PHONE=+91…` (verify the number in your Twilio trial console) and `PUBLIC_BASE_URL` (e.g. `cloudflared tunnel --url http://localhost:8000`). Basamma's call then rings that phone.
+**What was removed.** Earlier versions used Anthropic, Sarvam and Twilio (voice calls, SMS, WhatsApp). None of them is free. Anthropic and Sarvam are gone (Groq replaced them), and so are SMS and WhatsApp. Twilio survives only as the optional trial demo call above, limited to your own approved numbers; the original full Twilio code is in git history (commit `52469cb`).
 
 ## Before you present: is every service up?
 
-Open **Integrations → Run live check** in the web app, or run `cd engine && .venv/Scripts/python -m scripts.check_services`. Each check makes a real request: Open-Meteo, the map tiles, OSM Overpass, Kannada TTS, Expo push, a publish/subscribe round trip on the HiveMQ broker, Telegram, Twilio, Sarvam and Claude. Each shows ✅ working, ❌ failed, or ⚪ not configured.
+Open **Integrations → Run live check** in the web app, or run `cd engine && .venv/Scripts/python -m scripts.check_services`. Each check makes a real request: Open-Meteo, MET Norway, the map tiles, OSM Overpass, Kannada TTS, Expo push, a publish/subscribe round trip on the HiveMQ broker, Telegram, Groq and the database. Each shows ✅ working, ❌ failed, or ⚪ not configured.
 
 ## Tests
 
 ```bash
-cd engine && .venv/Scripts/python -m pytest -q        # 34 tests: nowcast, scenarios, templates, full storm lifecycle,
-                                                      # + Twilio IVR/SMS webhooks, Telegram bot flow, Sarvam, Claude, Expo push, MQTT (faked APIs)
-cd engine && .venv/Scripts/python scripts/smoke_test.py   # 33 live checks against a running engine (then delete var/minchu.db before the demo)
+cd engine && .venv/Scripts/python -m pytest -q        # 99 passed, 8 skipped: nowcast, scenarios, templates, full storm lifecycle,
+                                                      # drill labelling, sign-in and access rules, Telegram bot flow, Groq (faked API),
+                                                      # Expo push, MQTT, database. The 8 skipped need a Postgres URL: see docs/DB.md
+                                                      # (an earlier run of the suite on a real local Postgres 17 passed: 102 passed, 1 skipped, before the last four tests were added)
+cd engine && .venv/Scripts/python scripts/smoke_test.py   # live checks against a running engine (then delete var/minchu.db before the demo)
 cd web && npx tsc --noEmit && npx eslint src && npx next build
 cd mobile && npx tsc --noEmit && npx expo lint && npx expo export --platform android   # also: npx expo start --web
 ```
 
+The mobile app's multi-account and sign-in logic was also checked end to end against a local engine with throwaway scripts that are **not in the repo**. The app's screens themselves have only been type-checked and linted, not run on a device in an automated test.
+
 ## Honest limits
 
-- Storm scenarios are **simulations** modelled on typical north-Karnataka storm behaviour, not replays of recorded storms. Live mode uses model data (Open-Meteo thunderstorm codes, CAPE and wind), not a lightning sensor network. Production would plug into KSNDMC/IITM lightning sensor feeds.
+- **No phone calls to villagers, no SMS, no WhatsApp.** There is no free provider for them, so Minchu does not call or text anyone. The one exception is the optional **demo call**: with a Twilio free trial set up, a drill rings *your own verified phone(s)* (the numbers in `MINCHU_DEMO_PHONE`) and nobody else; the guard is in the one function that talks to Twilio, so a villager's number can never be dialled. It reaches people on **Telegram** and in the **Minchu app**. Someone with neither is not reached directly. The engine marks them "could not reach" and puts them **first on the village volunteer's check-on list**. This covers someone with no linked Telegram and no app channel, and also someone registered for the app whose phone has no push address and is not connected when the alert goes out (the app counts as delivered only if it was open or a push was accepted). The village **siren beacon** covers everyone nearby, and volunteers go and look. A paid telephony provider, or a government IVR, is the obvious plug-in for a real rollout.
+- **Telegram and app messages are not retried.** A Telegram message is marked delivered when Telegram accepts it. Anyone who has not tapped **I'm safe** stays on the check-on list until they do. (The "3 tries" retry loop exists only for the development simulator.)
+- **AI has not been tested live.** Groq is covered by tests against a faked API. The first real check happens when `GROQ_API_KEY` is set in Render. Every AI feature has a built-in fallback, and alert wording is never AI-generated.
+- **The weather data is a model, not a sensor network.** Storm scenarios are **simulations** modelled on typical north-Karnataka storm behaviour, not replays of recorded storms. Live mode uses model data (Open-Meteo thunderstorm codes, CAPE and wind), not lightning detectors. Production would plug into KSNDMC/IITM lightning sensor feeds. The [storm-history dataset](data/storm-history/README.md) is also model-derived (one monsoon season, not observed strikes).
 - Villages where a storm **forms directly overhead** get little or no lead time. The drill reports show this honestly as "lead 0 min".
-- The mobile app's offline voice uses the phone's own text-to-speech, so it needs a Kannada voice installed on the phone (most Android phones have one). Offline, the app shows the **last saved** status, clearly marked as possibly out of date; it cannot know about a storm it has not been told about. Android remote push is not configured (no Firebase project), so alerts reach the app over its live connection while it is open.
-- Population figures are OSM values where present, otherwise estimates.
-- In a live deployment nobody is pre-registered: the people in the database are real registrations. (Only `MINCHU_SEED_DEMO=1`, for development, adds simulated villagers.)
 - The MET Norway fallback has no storm-energy (CAPE) or pressure-level wind data, so tracking is coarser while Open-Meteo is unavailable (steering wind is approximated from surface wind).
-- **Per-person sign-in codes.** Registering gives each person a private code (`<id>.<secret>`, shown once; the engine keeps only its SHA-256). The app sends it with every request, so nobody can read, change or answer for someone else: your record, your alerts, your "I'm safe" are yours alone, and a lost phone is fixed by getting a new code (in the app, or from the operator). The list of registered people, who was contacted, and the volunteers' check-on list are private (operator, or a volunteer for their own village only); who filed a field report is not public; the live feed of one person's alerts needs that person's code.
-- **What sign-in does not do.** Registration is still open (a self-registered *volunteer* sees the names, with masked numbers, of unconfirmed neighbours in their own village during an active alert; officer accounts only the operator can create), limited to 30 registrations an hour per address. Anyone who has someone's code is that person, so codes should be treated like passwords. Codes are not tied to a verified phone number (no OTP): add that before onboarding real farmers at scale. Telegram users are identified by Telegram itself, not by a code.
+- The mobile app's offline voice uses the phone's own text-to-speech, so it needs a Kannada voice installed on the phone (most Android phones have one). Offline, the app shows the **last saved** status, clearly marked as possibly out of date; it cannot know about a storm it has not been told about. Android remote push is not configured (no Firebase project), so alerts reach the app over its live connection while it is open.
+- Population figures are OSM values where present, otherwise estimates. In a live deployment nobody is pre-registered: the people in the database are real registrations.
+- **Free-tier behaviour.** The Render engine sleeps after 15 minutes idle (30 to 60 seconds to wake). Neon's free database also sleeps when idle, so the first request after a quiet period is a second or two slower. A big drill that reaches many villages writes an alert per village one at a time (over a thousand small database calls: about 3 s on SQLite and 9 s on a local Postgres when measured), so on a remote database the first drill step can pause the API for several seconds. A Neon project in Singapore, next to the engine, keeps that tolerable.
+- **Per-person sign-in codes.** Registering gives each person a private code (`<id>.<secret>`, shown once; the engine keeps only its SHA-256). The app sends it with every request, so nobody can read, change or answer for someone else, and a lost phone is fixed by getting a new code (in the app, or from the operator). The list of registered people, who was contacted, and the volunteers' check-on list are private (operator, or a volunteer for their own village only); who filed a field report is not public; the live feed of one person's alerts needs that person's code.
+- **What sign-in does not do.** Registration is still open: a self-registered *volunteer* sees the names, with masked numbers, of unconfirmed neighbours in their own village during an active alert (officer accounts can only be created by the operator), and registration is limited to 30 an hour per address. Anyone who has someone's code is that person, so treat codes like passwords. Codes are **not tied to a verified phone number (no OTP)**: add that before onboarding real farmers at scale. Telegram users are identified by Telegram itself, not by a code.
 
-Data © OpenStreetMap contributors (ODbL) · Weather: Open-Meteo (CC BY 4.0).
+Data © OpenStreetMap contributors (ODbL) · Weather: Open-Meteo (CC BY 4.0), MET Norway (CC BY 4.0).

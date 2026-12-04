@@ -25,11 +25,11 @@ export const STATUS_META: Record<string, { label: string; tone: "good" | "bad" |
 export const LANG_LABEL: Record<string, string> = { kn: "ಕನ್ನಡ", hi: "हिंदी", te: "తెలుగు", en: "English" };
 
 export const CHANNEL_LABEL: Record<string, string> = {
-  voice: "Voice call",
+  voice: "Voice (dev simulator)",
   sms: "SMS",
   whatsapp: "WhatsApp",
   telegram: "Telegram",
-  app: "Mitra app",
+  app: "Minchu app",
 };
 
 export function compact(n: number | null | undefined): string {

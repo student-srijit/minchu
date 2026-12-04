@@ -41,3 +41,30 @@ python -m scripts.build_storm_history --end 2027-06-30
 ```
 
 It makes about 16 requests (about two minutes) and backs off politely if the API answers 429. Please keep the attribution when you share the data: *Weather data by [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0.*
+
+## Using it: replay in the dashboard
+
+The engine ships a compact copy of the thunder hours (`engine/minchu/data/storm_replay.json`, 19 KB) and turns the strongest days into **drill scenarios**, so the operator can run "what Minchu would have done on that day". Open the dashboard as operator, press **Drill**, and pick a scenario named *Real storm replay: ...* (the three hand-written storms are still there, labelled as simulations).
+
+Nine replays are made at startup: the eight widest days (most taluks, then most taluk-hours, then highest CAPE) and the strongest day with thunder in a single taluk.
+
+- `replay_2026-08-03`: 17 taluks, 15:00-20:00 IST, peak 18:00
+- `replay_2025-10-23`: 15 taluks, 15:00-20:00 IST, peak 15:00
+- `replay_2026-07-28`: 13 taluks, 14:00-18:00 IST, peak 17:00
+- `replay_2026-06-28`: 14 taluks, 16:00-21:00 IST, peak 18:00
+- `replay_2026-08-06`: 12 taluks, 15:00-20:00 IST, peak 17:00
+- `replay_2026-07-29`: 12 taluks, 11:00-16:00 IST, peak 13:00
+- `replay_2026-08-05`: 13 taluks, 13:00-18:00 IST, peak 15:00
+- `replay_2026-07-19`: 12 taluks, 17:00-22:00 IST, peak 19:00
+- `replay_2026-08-01`: 1 taluk, 15:00-17:00 IST, peak 16:00 (the single-taluk case)
+
+How a day becomes a storm (`engine/minchu/replay.py`, deterministic):
+
+1. Only the strongest 5-hour window of the day is replayed, and quiet gaps inside it are squeezed to 2 hours, so a drill never waits half a day.
+2. A taluk with thunder in consecutive hours is one cell. Thunder in the *next* hour in a nearby taluk (within 55 km, nearest first, one-to-one) continues the same cell, which then moves from the first taluk centre to the last at the speed that implies. A cell that stayed in one taluk is stationary.
+3. Strength comes from CAPE (3,500 J/kg and above is full strength), size from rainfall and gusts (radius 6 to 15 km), strike rate from CAPE (4 to 12 per minute).
+
+What this is, honestly: a **reconstruction from model-derived indicators**, not observed lightning and not radar. Positions are taluk centres, movement between hours is inferred, and a storm that appears over a taluk with no approach gives villages no lead time, exactly like the hand-written "popcorn" scenario. A replay only runs in drill mode, labels every message "DRILL" like any drill, needs no network, and never starts by itself.
+
+To refresh after extending the dataset: `python -m scripts.build_storm_history` then `python -m scripts.build_replay_data` (both in `engine/`).
+

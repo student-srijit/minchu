@@ -7,12 +7,16 @@ import { api } from "@/lib/api";
 import { refreshConfig, useConfig, useIsAdmin } from "@/lib/config";
 import { useEngine } from "@/lib/store";
 import { clock, cx } from "@/lib/format";
+import { groupScenarios, isReplay, REPLAY_NOTE, replayMeta } from "@/lib/scenarios";
 import type { EngineConfig } from "@/lib/types";
 import { Button } from "@/components/ui";
 
 export { useConfig };
 
 const SPEEDS = [1, 6, 12, 24, 48];
+
+/** A replay's name ends with "(17 taluks, peak 18:00)"; the chip beside the picker shows that, so the option stays short. */
+const optionLabel = (s: { name: string; kind?: string }) => (s.kind === "replay" ? s.name.replace(/\s*\([^)]*\)\s*$/, "") : s.name);
 
 /** LIVE (real weather, real people) or DRILL (a simulated storm; messages to real people are labelled DRILL). */
 export function ModeBadge() {
@@ -43,11 +47,16 @@ export function SimClock() {
 /** Banner shown to everyone while a drill is running, so nobody mistakes it for a real storm. */
 export function DrillBanner() {
   const mode = useEngine((s) => s.snapshot?.mode);
+  const running = useEngine((s) => s.snapshot?.scenario ?? null);
+  const config = useConfig();
   if (mode !== "sim") return null;
+  const replay = running ? config?.scenarios.find((s) => s.id === running.id) ?? running : null;
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-bolt/40 bg-bolt/15 px-4 py-1.5 text-xs text-bolt">
       <b className="tracking-wider">DRILL</b>
-      <span className="text-[#f3dc8a]">Drill: simulated storm. Alerts sent to real people are labelled DRILL.</span>
+      <span className="text-[#f3dc8a]">
+        {isReplay(replay) ? `Drill: replay of a real storm day (${replayMeta(replay)}). ${REPLAY_NOTE}` : "Drill: simulated storm."} Alerts sent to real people are labelled DRILL.
+      </span>
     </div>
   );
 }
@@ -61,7 +70,7 @@ export default function Controls({ config }: { config: EngineConfig | null }) {
   const scenario = useEngine((s) => s.snapshot?.scenario);
   const mode = useEngine((s) => s.snapshot?.mode);
   const speed = useEngine((s) => s.snapshot?.speed ?? 12);
-  const [pick, setPick] = useState("raichur_squall");
+  const [pickedId, setPick] = useState("raichur_squall");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
@@ -77,6 +86,11 @@ export default function Controls({ config }: { config: EngineConfig | null }) {
       setBusy(false);
     }
   }
+
+  const scenarios = config?.scenarios ?? [];
+  const { replays, handWritten } = groupScenarios(scenarios);
+  const pick = scenarios.some((s) => s.id === pickedId) ? pickedId : (scenarios[0]?.id ?? pickedId);
+  const picked = scenarios.find((s) => s.id === pick);
 
   if (!admin) {
     return (
@@ -99,12 +113,33 @@ export default function Controls({ config }: { config: EngineConfig | null }) {
             className="h-9 max-w-[260px] rounded-lg border border-line-2 bg-panel-2 px-2.5 text-sm text-text outline-none focus:border-bolt"
             aria-label="Drill scenario"
           >
-            {(config?.scenarios ?? []).map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
+            {replays.length > 0 && (
+              <optgroup label="Real storm replays (model-derived from Open-Meteo)">
+                {replays.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {optionLabel(s)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {handWritten.length > 0 && (
+              <optgroup label={replays.length > 0 ? "Hand-written scenarios" : "Scenarios"}>
+                {handWritten.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {optionLabel(s)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
+          {isReplay(picked) && (
+            <span className="inline-flex max-w-[360px] flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-bolt/40 bg-bolt/10 px-2.5 py-1 text-[11px] text-[#f3dc8a]" title={REPLAY_NOTE}>
+              <span className="rounded bg-bolt px-1.5 py-px text-[10px] font-extrabold tracking-wider text-bolt-ink">DRILL</span>
+              <b className="text-bolt">Replay</b>
+              {replayMeta(picked) && <span className="tnum">{replayMeta(picked)}</span>}
+              <span className="text-muted">{REPLAY_NOTE}</span>
+            </span>
+          )}
           {scenario ? (
             <Button variant="ghost" onClick={() => run(() => api.post("/api/sim/stop"))} disabled={busy}>
               <Square className="size-3.5" /> Stop drill

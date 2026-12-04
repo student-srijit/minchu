@@ -2,7 +2,8 @@
 
 import { useSyncExternalStore } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { Download, MessageCircle, Phone, Send, Smartphone } from "lucide-react";
+import Link from "next/link";
+import { Download, RadioTower, Send, Smartphone } from "lucide-react";
 import { useConfig } from "@/components/dashboard/Controls";
 import { APK_URL } from "@/components/landing/HeroActions";
 import { Panel, Pill } from "@/components/ui";
@@ -33,7 +34,7 @@ export default function JoinPage() {
               <li>Scan, then press Start</li>
               <li>Pick a language: ಕನ್ನಡ / हिंदी / తెలుగు / English</li>
               <li>Type your village name and pick it from the list</li>
-              <li>Get a text and a voice note before lightning arrives, with “I&apos;m safe” and “Need help” buttons</li>
+              <li>Get a message and a Kannada voice note before lightning arrives, with “I&apos;m safe” and “Need help” buttons</li>
             </ol>
           </div>
         ) : (
@@ -44,16 +45,14 @@ export default function JoinPage() {
         )}
       </Panel>
 
-      <Panel kicker="Any phone" title={<span className="inline-flex items-center gap-1.5"><Phone className="size-4 text-bolt" /> Voice call + keypad</span>}>
+      <Panel kicker="No smartphone? Still covered" title={<span className="inline-flex items-center gap-1.5"><RadioTower className="size-4 text-bolt" /> Siren + volunteer</span>}>
         <div className="space-y-3 text-sm text-muted">
-          <p>Keypad phones need nothing installed. A village volunteer registers the number once. When lightning approaches, the phone rings with a Kannada warning naming the nearest shelter, and one keypress confirms they are safe.</p>
-          <ul className="space-y-1.5">
-            <li className="flex gap-2"><b className="w-6 text-text">1</b> I&apos;m safe</li>
-            <li className="flex gap-2"><b className="w-6 text-text">2</b> I need help → volunteer is sent</li>
-            <li className="flex gap-2"><b className="w-6 text-text">9</b> Repeat the message</li>
+          <p>Minchu no longer places phone calls or sends SMS: there is no free way to do that, and every message here is free for the people who receive it. People without a smartphone are protected in two other ways.</p>
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li><b className="text-text">Village siren beacon.</b> A low-cost siren and light that turns amber, then red, and sounds when lightning is close. <Link href="/beacon" className="font-semibold text-bolt underline underline-offset-4">See the beacons</Link></li>
+            <li><b className="text-text">Volunteer check-on.</b> The village volunteer gets a list of neighbours who have not answered, and visits them.</li>
           </ul>
-          <p>An SMS reply of <b className="text-text">1</b> or <b className="text-text">2</b> works too.</p>
-          {config && !config.integrations.twilio_voice?.enabled && <Pill tone="warn">{config.demo_data ? "Twilio not configured · calls ring the phone simulator" : "Voice calls are not switched on yet (Twilio not configured)"}</Pill>}
+          <p>A family member with a smartphone can register for the household on Telegram or in the app.</p>
         </div>
       </Panel>
 
@@ -66,9 +65,6 @@ export default function JoinPage() {
             <Download className="size-4" /> Download MinchuMitra.apk
           </a>
           <p className="text-center text-sm text-muted">Volunteers and farmers register in the app, get alerts with an I&apos;m safe button, and it keeps working when the network drops. Android 7 or newer. Open the file and allow &ldquo;Install unknown apps&rdquo;.</p>
-          <div className="flex items-center gap-1.5 text-[11px] text-faint">
-            <MessageCircle className="size-3" /> WhatsApp works through the Twilio sandbox when configured
-          </div>
           <p className="text-center text-xs text-faint">Each person gets a personal sign-in code when they register; it is what lets the app act as that person. The list of registered people is private to the operator.</p>
         </div>
       </Panel>
@@ -79,7 +75,7 @@ export default function JoinPage() {
             <div className="rounded-2xl bg-white p-4">
               <QRCodeSVG value={phoneUrl} size={200} level="M" />
             </div>
-            <p className="text-center text-sm text-muted">Scan to turn your own phone into a simulated keypad phone for the seeded demo person. Only available where demo data was seeded.</p>
+            <p className="text-center text-sm text-muted">Development only: scan to turn your own phone into the simulated phone of a seeded demo person. Only available where demo data was seeded.</p>
           </div>
         </Panel>
       )}

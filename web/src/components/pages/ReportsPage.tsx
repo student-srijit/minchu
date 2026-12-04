@@ -57,7 +57,7 @@ export default function ReportsPage() {
             <button onClick={() => open(s.id)} className={cx("w-full rounded-xl border p-3 text-left transition-colors", sel?.id === s.id ? "border-bolt/60 bg-panel-2" : "border-line bg-panel hover:bg-panel-2")}>
               <div className="text-sm font-semibold leading-snug">{s.title}</div>
               <div className="mt-1 flex items-center gap-2 text-[11px] text-faint">
-                {dateTime(s.started_at)} {s.ended_at ? "" : <Pill tone="warn">in progress</Pill>} {s.ai_generated && <Pill tone="bolt">Claude</Pill>}
+                {dateTime(s.started_at)} {s.ended_at ? "" : <Pill tone="warn">in progress</Pill>} {s.ai_generated && <Pill tone="bolt">AI</Pill>}
               </div>
             </button>
           </li>
@@ -105,10 +105,10 @@ export default function ReportsPage() {
           <div className="mt-2 flex items-center gap-1.5 text-[11px] text-faint">
             {sel.ai_generated ? (
               <>
-                <Sparkles className="size-3 text-bolt" /> Narrative written by Claude from the event data
+                <Sparkles className="size-3 text-bolt" /> Narrative written by AI (Groq, free) from the event data
               </>
             ) : (
-              "Narrative generated from the event data (add ANTHROPIC_API_KEY for a Claude-written report)"
+              "Narrative generated from the event data (set GROQ_API_KEY, which is free, for an AI-written report)"
             )}
           </div>
           <div className="prose-report mt-4 max-w-3xl">

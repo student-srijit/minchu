@@ -71,6 +71,8 @@ export default function Guide() {
         <Btn style={{ flex: 1 }} variant="solid" title="Call 112" sub="Emergency" icon={<Icon name="phone" size={16} />} onPress={() => Linking.openURL("tel:112")} />
       </Row>
 
+      <Btn variant="primary" title="Ask Minchu a question · ಮಿಂಚುವನ್ನು ಕೇಳಿ" icon={<Icon name="mic" size={18} color={C.boltInk} />} onPress={() => router.replace("/ask")} />
+
       {SECTIONS.map((s) => (
         <Card key={s.title} style={{ gap: 8, borderLeftColor: s.color, borderLeftWidth: 3 }}>
           <Row>

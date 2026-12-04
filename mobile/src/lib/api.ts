@@ -32,18 +32,31 @@ export function engineUrl() {
 
 export const hasEngine = () => base.length > 0;
 
-/** The signed-in person's token. Sent as `Authorization: Bearer ...` on every request, including the saved ones in flushOutbox. */
+/**
+ * The active account's token. Sent as `Authorization: Bearer ...` on every request. A phone can remember
+ * several accounts: `authOwner` is the person the token belongs to, so saved actions can be tied to
+ * (and later sent as) the account that made them.
+ */
 let authToken: string | null = null;
-let onUnauthorized: ((tokenUsed: string) => void) | null = null;
+let authOwner: number | null = null;
+let onUnauthorized: ((tokenUsed: string, owner: number | null) => void) | null = null;
+let tokenLookup: (personId: number) => string | null = () => null;
 
-export function setAuthToken(token: string | null) {
+export function setAuth(personId: number | null, token: string | null) {
+  authOwner = personId && token ? personId : null;
   authToken = token || null;
 }
 
 export const getAuthToken = () => authToken;
+export const getAuthOwner = () => authOwner;
 
-/** Called when the server says the token we sent is no longer valid, so the app can sign the person out. */
-export function setUnauthorizedHandler(fn: ((tokenUsed: string) => void) | null) {
+/** How to find a saved account's token (set by the accounts module), used to send its saved actions. */
+export function setTokenLookup(fn: (personId: number) => string | null) {
+  tokenLookup = fn;
+}
+
+/** Called when the server says a token we sent is no longer valid: `owner` is whose account it was. */
+export function setUnauthorizedHandler(fn: ((tokenUsed: string, owner: number | null) => void) | null) {
   onUnauthorized = fn;
 }
 
@@ -75,24 +88,30 @@ export interface RespondResult {
 /** Actions that are saved on the phone and sent later when there is no network. */
 const QUEUEABLE = [/^\/api\/deliveries\/-?\d+\/respond$/, /^\/api\/reports$/, /^\/api\/checkon\/mark$/, /^\/api\/push\/register$/];
 /** Responses that are not worth remembering. */
-const NO_CACHE = [/^\/api\/health/, /^\/api\/villages\/search/];
+const NO_CACHE = [/^\/api\/health/, /^\/api\/villages\/search/, /^\/api\/ground/];
 
-async function rawRequest<T>(method: string, path: string, body?: unknown, timeoutMs = 12000): Promise<T> {
+/** Send as a specific saved account instead of the active one (used for that account's saved actions). */
+type As = { token: string; owner: number | null };
+
+async function rawRequest<T>(method: string, path: string, body?: unknown, timeoutMs = 12000, as?: As): Promise<T> {
   if (!base) throw new ApiError(0, "Minchu cloud is not set up on this build");
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const tokenUsed = authToken;
+    const tokenUsed = as ? as.token : authToken;
+    const ownerUsed = as ? as.owner : authOwner;
     const headers: Record<string, string> = {};
-    if (body !== undefined) headers["Content-Type"] = "application/json";
+    // A FormData body (a voice recording) is sent as multipart: fetch sets the Content-Type and boundary itself.
+    const isForm = typeof FormData !== "undefined" && body instanceof FormData;
+    if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
     if (tokenUsed) headers.Authorization = `Bearer ${tokenUsed}`;
     const res = await fetch(`${base}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
       signal: ctrl.signal,
     });
-    if (res.status === 401 && tokenUsed && !path.startsWith("/api/auth/login")) onUnauthorized?.(tokenUsed);
+    if (res.status === 401 && tokenUsed && !path.startsWith("/api/auth/login")) onUnauthorized?.(tokenUsed, ownerUsed);
     if (!res.ok) {
       let msg = `${res.status}`;
       try {
@@ -137,7 +156,7 @@ async function offlineFallback<T>(method: string, path: string, body: unknown): 
     throw new ApiError(0, "No internet, and this has not been saved on the phone yet.");
   }
   if (QUEUEABLE.some((r) => r.test(path))) {
-    const n = await outboxAdd({ method, path, body });
+    const n = await outboxAdd({ method, path, body, owner: authOwner });
     setNet({ queued: n });
     if (/\/respond$/.test(path)) {
       const digit = (body as { digit?: string } | undefined)?.digit === "2" ? "2" : "1";
@@ -163,7 +182,8 @@ async function request<T>(method: string, path: string, body?: unknown, timeoutM
 
 export const api = {
   get: <T,>(path: string) => request<T>("GET", path),
-  post: <T,>(path: string, body: unknown = {}) => request<T>("POST", path, body),
+  /** `timeoutMs` is for slow calls such as uploading a voice note for transcription. */
+  post: <T,>(path: string, body: unknown = {}, timeoutMs?: number) => request<T>("POST", path, body, timeoutMs),
   patch: <T,>(path: string, body: unknown) => request<T>("PATCH", path, body),
 };
 
@@ -181,15 +201,28 @@ export async function pingCloud(timeoutMs = 6000): Promise<{ villages: number; m
 
 let flushing = false;
 
-/** Send everything that was saved while offline. Safe to call any time. */
+/**
+ * Send everything that was saved while offline. Safe to call any time. Each saved action is sent with
+ * the sign-in code of the account that made it (not whoever is active now), so one person's "I'm safe"
+ * can never go out as someone else's. If that account was removed or its code is dead, the action is dropped.
+ */
 export async function flushOutbox(): Promise<number> {
   if (flushing || !base) return 0;
   flushing = true;
   let sent = 0;
   try {
     for (const q of await outboxList()) {
+      let as: As | undefined;
+      if (q.owner != null) {
+        const token = tokenLookup(q.owner);
+        if (!token) {
+          await outboxRemove(q.id);
+          continue;
+        }
+        as = { token, owner: q.owner };
+      }
       try {
-        await rawRequest(q.method, q.path, q.body, 8000);
+        await rawRequest(q.method, q.path, q.body, 8000, as);
         await outboxRemove(q.id);
         sent++;
       } catch (e) {

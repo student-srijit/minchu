@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Building2, Loader2, MessageSquare, Pause, RadioTower, Sparkles, Users, Volume2, X } from "lucide-react";
+import { AlarmClock, Building2, Loader2, MessageSquare, Pause, RadioTower, Sparkles, Users, Volume2, X } from "lucide-react";
 import { api, audioSrc } from "@/lib/api";
 import { useEngine } from "@/lib/store";
 import { compact, cx, etaText, full, LANG_LABEL, LEVEL_BY_CODE } from "@/lib/format";
 import type { VillageDetail } from "@/lib/types";
 import { Button, LevelBadge, Pill } from "@/components/ui";
+import ForecastClock from "@/components/ForecastClock";
 
 interface Preview {
   text: string;
@@ -126,6 +127,13 @@ export default function VillageDrawer({ id, onClose, onDetail }: { id: number; o
           </div>
 
           <div className="rounded-xl border border-line bg-panel-2 p-3">
+            <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-faint">
+              <AlarmClock className="size-3.5" /> Field safety clock · next 24 h
+            </div>
+            <ForecastClock villageId={id} compact />
+          </div>
+
+          <div className="rounded-xl border border-line bg-panel-2 p-3">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-faint">
               <Building2 className="size-3.5" /> Nearest pucca shelter
             </div>
@@ -143,7 +151,7 @@ export default function VillageDrawer({ id, onClose, onDetail }: { id: number; o
           <div className="rounded-xl border border-line bg-panel-2 p-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-faint">
-                <MessageSquare className="size-3.5" /> What villagers will hear
+                <MessageSquare className="size-3.5" /> What villagers will receive
               </div>
               <div className="flex gap-1">
                 {Object.entries(LANG_LABEL).map(([k, label]) => (
@@ -159,20 +167,20 @@ export default function VillageDrawer({ id, onClose, onDetail }: { id: number; o
                 {lang !== "en" && <p className="text-xs leading-relaxed text-faint">{preview.english}</p>}
                 <div className="flex flex-wrap items-center gap-2">
                   <AudioButton src={audioSrc(preview.audio_url)} />
-                  <Pill tone={preview.ai ? "bolt" : "neutral"}>{preview.ai ? "Claude-personalised" : "Safety template"}</Pill>
+                  <Pill tone={preview.ai ? "bolt" : "neutral"}>{preview.ai ? "AI-polished" : "Safety template"}</Pill>
                   {preview.tts !== "none" && <Pill>voice: {preview.tts}</Pill>}
                 </div>
               </div>
             ) : (
-              <p className="mt-2 text-xs text-faint">Preview the voice call, with this village&apos;s real shelter and the current ETA.</p>
+              <p className="mt-2 text-xs text-faint">Preview the alert message and its voice note, with this village&apos;s real shelter and the current ETA.</p>
             )}
             <div className="mt-3 flex items-center gap-2">
               <Button size="sm" variant="primary" onClick={loadPreview} disabled={loadingPrev}>
-                {loadingPrev ? <Loader2 className="size-3.5 animate-spin" /> : <Volume2 className="size-3.5" />} Preview call
+                {loadingPrev ? <Loader2 className="size-3.5 animate-spin" /> : <Volume2 className="size-3.5" />} Preview alert
               </Button>
               <label className="flex items-center gap-1.5 text-[11px] text-muted">
                 <input type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} className="accent-[#ffd23f]" />
-                <Sparkles className="size-3 text-bolt" /> personalise with Claude
+                <Sparkles className="size-3 text-bolt" /> polish with AI (Groq)
               </label>
             </div>
           </div>

@@ -1,5 +1,5 @@
 """HTTP + WebSocket API used by the dashboard, phone simulator, Mitra app,
-ESP32 beacons and Twilio webhooks."""
+ESP32 beacons and the Telegram bot."""
 
 from __future__ import annotations
 
@@ -8,15 +8,17 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response
+import httpx
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 
-from . import ai, auth, messages, tts
+from . import ai, auth, ground, messages, tts
 from .channels import twilio
 from .auth import Caller
-from .config import settings
+from .config import normalize_phone, settings
 from .core import FINAL, STATUS_RANK, Core
 from .db import Alert, Beacon, Delivery, EventLog, FieldReport, Person, Storm, Village, session_scope
+from .ratelimit import RateLimiter
 from .simulator import SCENARIOS
 
 router = APIRouter()
@@ -183,7 +185,7 @@ class PersonIn(BaseModel):
     village_id: int
     language: str = "kn"
     role: str = "farmer"
-    channels: list[str] = ["voice", "sms"]
+    channels: list[str] = ["telegram", "app"]
     keypad_phone: bool = True
     notes: str = ""
 
@@ -199,14 +201,20 @@ class PersonPatch(BaseModel):
     push_token: str | None = None
 
 
-ALLOWED_CHANNELS = {"voice", "sms", "whatsapp", "telegram", "app"}
+ALLOWED_CHANNELS = {"telegram", "app"}  # the free channels; a phone number alone cannot be called
+DEMO_CHANNEL = "voice"  # the optional Twilio trial call: kept only for an approved demo number (MINCHU_DEMO_PHONE)
+
+
+def _channels(requested: list[str], phone: str) -> list[str]:
+    """Free channels as asked, plus the demo call when (and only when) the phone is an approved demo number."""
+    chans = [c for c in requested if c in ALLOWED_CHANNELS]
+    if phone and twilio.is_approved(phone):
+        chans.append(DEMO_CHANNEL)
+    return chans
 
 
 def _clean_phone(phone: str) -> str:
-    p = "".join(ch for ch in phone if ch.isdigit() or ch == "+")
-    if p and not p.startswith("+"):
-        p = "+91" + p[-10:] if len(p) >= 10 else p
-    return p
+    return normalize_phone(phone)
 
 
 @router.get("/api/people")
@@ -290,7 +298,7 @@ async def create_person(body: PersonIn, request: Request, c: Caller = Depends(au
             raise HTTPException(429, "too many registrations from this address; try again later")
     if body.village_id not in core.villages:
         raise HTTPException(400, "unknown village")
-    chans = [c for c in body.channels if c in ALLOWED_CHANNELS] or ["voice"]
+    chans = _channels(body.channels, _clean_phone(body.phone)) or ["app"]
     with session_scope() as s:
         p = Person(
             name=body.name.strip(),
@@ -324,10 +332,12 @@ def patch_person(pid: int, body: PersonPatch, c: Caller = Depends(auth.caller)) 
         data = body.model_dump(exclude_none=True)
         if "role" in data and not c.operator and data["role"] not in {"farmer", "labourer", "shepherd", "volunteer"}:
             raise HTTPException(403, "only the operator can make someone an officer")
-        if "channels" in data:
-            data["channels"] = ",".join(c for c in data["channels"] if c in ALLOWED_CHANNELS) or "voice"
         if "phone" in data:
             data["phone"] = _clean_phone(data["phone"])
+        if "channels" in data or "phone" in data:
+            phone = data.get("phone", p.phone)
+            asked = data["channels"] if "channels" in data else [c for c in p.channel_list if c in ALLOWED_CHANNELS]
+            data["channels"] = ",".join(_channels(asked, phone)) or "app"
         for k, val in data.items():
             setattr(p, k, val)
         # A person claimed from a real app/device becomes a real recipient. Their
@@ -692,6 +702,7 @@ class ReportIn(BaseModel):
 async def create_report(body: ReportIn, c: Caller = Depends(auth.caller)) -> dict:
     if body.kind not in {"strike", "damage", "injury", "shelter_full", "other"}:
         raise HTTPException(400, "bad kind")
+    ground.allow_report(c.person.id if c.person else None)  # at most 6 reports an hour per person, checked before anything is stored
     auth.require_signed_in(c)  # no anonymous reports: they would reach the dashboard and the officer's feed
     if c.person is not None:
         body.person_id, body.village_id = c.person.id, c.person.village_id
@@ -889,13 +900,11 @@ async def preview(body: PreviewIn) -> dict:
     if not v or body.level not in messages.TEMPLATES:
         raise HTTPException(400, "bad village or level")
     texts = {lang: messages.render(body.level, lang, eta=body.eta, shelter=v.get("shelter"), village=v["name"]) for lang in ("kn", "hi", "te", "en")}
-    text, english, ai_used = texts[body.lang].text, texts["en"].text, False
-    if body.use_ai:
-        res = await ai.personalise_alert(level=body.level, lang=body.lang, village=v, eta=body.eta, reference_text=text, reference_en=english)
-        if res:
-            text, english, ai_used = res[0], res[1], True
+    text, english = texts[body.lang].text, texts["en"].text
     url, provider = await tts.synthesize(text, body.lang)
-    return {"text": text, "english": english, "audio_url": url, "tts": provider, "ai": ai_used, "sms": messages.sms_text(body.level, body.lang, text, v["name"])}
+    chat = messages.chat_text(body.level, body.lang, text, v["name"])
+    # "ai" is always False: alerts are fixed templates. "sms" is the old name of the chat-message form, kept for older clients.
+    return {"text": text, "english": english, "audio_url": url, "tts": provider, "ai": False, "chat": chat, "sms": chat}
 
 
 class TestAlertIn(BaseModel):
@@ -929,7 +938,10 @@ async def test_alert(body: TestAlertIn) -> dict:
         p = s.get(Person, body.person_id)
         a = s.get(Alert, aid)
         a.message_kn, a.message_en = messages.test_text(texts["kn"].text, "kn"), messages.test_text(texts["en"].text, "en")
-        for channel, provider in core._routes(p, "alert"):
+        routes = core._routes(p, "alert")
+        if not routes:
+            raise HTTPException(409, "this person has no free channel (Telegram or the app) to receive a test")
+        for channel, provider in routes:
             d = D(alert_id=aid, person_id=p.id, village_id=vid, kind="alert", channel=channel, provider=provider, status="queued", language=lang, text=messages.test_text(texts[lang].text, lang), created_at=now, updated_at=now)
             s.add(d)
             s.flush()
@@ -946,18 +958,68 @@ def events(limit: int = 100) -> list[dict]:
         return [e.to_dict() for e in s.scalars(select(EventLog).order_by(EventLog.id.desc()).limit(limit))]
 
 
+_stt_limit = RateLimiter(30, 3600)  # voice notes per hour per address (they use the free Groq quota)
+_ask_limit = RateLimiter(20, 3600)  # questions per hour per address
+
+
+def _ip(request: Request) -> str:
+    return (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "?")).split(",")[0].strip()
+
+
 @router.post("/api/stt")
-async def stt(file: UploadFile = File(...), lang: str | None = Form(default=None)) -> dict:
-    if not settings.sarvam_enabled:
-        raise HTTPException(503, "speech-to-text needs SARVAM_API_KEY")
-    text = await tts.transcribe(await file.read(), file.filename or "audio.m4a", lang)
+async def stt(request: Request, file: UploadFile = File(...), lang: str | None = Form(default=None)) -> dict:
+    """Speech to text (Whisper on Groq) for Kannada, Hindi, Telugu and English voice notes."""
+    if not settings.groq_enabled:
+        raise HTTPException(503, "speech-to-text needs GROQ_API_KEY")
+    if not _stt_limit.allow(_ip(request)):
+        raise HTTPException(429, "too many voice notes from this address; try again later")
+    audio = await file.read()
+    if len(audio) > 20 * 1024 * 1024:
+        raise HTTPException(413, "audio is too large (20 MB limit)")
+    try:
+        text = await ai.transcribe(audio, file.filename or "audio.m4a", lang)
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, f"speech-to-text failed: {exc.__class__.__name__}")
     return {"text": text}
 
 
-# ----------------------------------------------------------------- Twilio webhooks
+class AskIn(BaseModel):
+    question: str = Field(min_length=2, max_length=500)
+    language: str = "kn"
+    village_id: int | None = None
+
+
+@router.post("/api/ask")
+async def ask(body: AskIn, request: Request) -> dict:
+    """Ask Minchu: a villager's lightning-safety question, answered in their language (Groq), using what the warning
+    system knows about their village. Without a key, or if Groq is down, the standard safety text is returned."""
+    if not _ask_limit.allow(_ip(request)):
+        raise HTTPException(429, "too many questions from this address; try again later")
+    lang = body.language if body.language in messages.LANG_NAMES else "kn"
+    ctx = None
+    if body.village_id is not None:
+        ctx = core.village_context(body.village_id)
+        if ctx is None:
+            raise HTTPException(400, "unknown village")
+    answer, used = await ai.ask(body.question, lang, ctx)
+    return {"answer": answer, "lang": lang, "ai": used}
+
+
+# ----------------------------------------------------------------- Twilio webhooks (optional demo call)
+_twilio_hits = RateLimiter(120, 60.0)  # webhooks per minute per source address: a demo makes a handful
+
+
 async def _twilio_params(request: Request) -> dict[str, str]:
+    """Only a configured, correctly signed request from Twilio gets through."""
+    if not settings.twilio_enabled:
+        raise HTTPException(404, "not found")  # the optional demo call is off: these routes do not exist
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "?")).split(",")[0].strip()
+    if not _twilio_hits.allow(ip):
+        raise HTTPException(429, "too many requests")
+    if int(request.headers.get("content-length") or 0) > 20_000:
+        raise HTTPException(413, "request too large")
     form = await request.form()
-    params = {k: str(v) for k, v in form.items()}
+    params = {k: str(v)[:500] for k, v in form.items()}
     url = str(request.url)
     if settings.public_base_url:
         url = settings.public_base_url + request.url.path + (f"?{request.url.query}" if request.url.query else "")
@@ -973,7 +1035,8 @@ def _xml(body: str) -> Response:
 @router.post("/twilio/voice/{did}")
 async def twilio_voice(did: int, request: Request, repeat: int = 0) -> Response:
     await _twilio_params(request)
-    core.update_delivery(did, "answered")
+    if core._is_twilio_delivery(did):
+        core.update_delivery(did, "answered")
     return _xml(core.twiml_for(did, repeat=bool(repeat)))
 
 
@@ -1003,7 +1066,7 @@ async def twilio_sms(request: Request) -> Response:
 
 @router.post("/twilio/inbound")
 async def twilio_inbound(request: Request) -> Response:
-    """Helpline / missed-call number: speaks the caller's village status."""
+    """A call to the Twilio number: an approved demo number hears its village status, anyone else a fixed line."""
     params = await _twilio_params(request)
     text, lang = core.inbound_call_status(params.get("From", ""))
     audio, _ = await tts.synthesize(text, lang)

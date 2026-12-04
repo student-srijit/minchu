@@ -30,6 +30,10 @@ class Hub:
         if ws in self.clients:
             self.clients[ws] = topics or {"*"}
 
+    def has_topic(self, topic: str) -> bool:
+        """Is anyone connected and listening on `topic` right now?"""
+        return any(topic in t for t in self.clients.values())
+
     @property
     def count(self) -> int:
         return len(self.clients)

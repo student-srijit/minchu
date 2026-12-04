@@ -1,6 +1,7 @@
 """Telegram bot (free): villagers self-register by picking their village, then
 get alerts as text + a Kannada voice note with "I'm safe / Need help" buttons.
-Uses long polling, so it works on a laptop with no public URL."""
+Registered people can also type a lightning-safety question and get an answer in their language
+("Ask Minchu", Groq). Uses long polling, so it works on a laptop with no public URL."""
 
 from __future__ import annotations
 
@@ -11,7 +12,9 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
+from .. import ai
 from ..config import settings
+from ..ratelimit import RateLimiter
 
 if TYPE_CHECKING:
     from ..core import Core
@@ -41,10 +44,10 @@ STR = {
         "en": "No village found with that name. Try another spelling.",
     },
     "registered": {
-        "kn": "✅ ನೋಂದಣಿ ಆಯಿತು: {village}\nಮಿಂಚು ಬರುವ ಮೊದಲು ನಿಮಗೆ ಸಂದೇಶ ಮತ್ತು ಧ್ವನಿ ಸಂದೇಶ ಬರುತ್ತದೆ.\nಹತ್ತಿರದ ಸುರಕ್ಷಿತ ಸ್ಥಳ: {shelter}\n/status – ಈಗಿನ ಸ್ಥಿತಿ",
-        "hi": "✅ पंजीकरण हो गया: {village}\nबिजली आने से पहले आपको संदेश और आवाज़ संदेश मिलेगा।\nनज़दीकी सुरक्षित जगह: {shelter}\n/status – अभी की स्थिति",
-        "te": "✅ నమోదు పూర్తైంది: {village}\nపిడుగులు రాకముందే మీకు సందేశం, వాయిస్ మెసేజ్ వస్తుంది.\nదగ్గరలోని సురక్షిత స్థలం: {shelter}\n/status – ప్రస్తుత స్థితి",
-        "en": "✅ Registered: {village}\nYou'll get a message and a voice note before lightning reaches you.\nNearest safe shelter: {shelter}\n/status – current status",
+        "kn": "✅ ನೋಂದಣಿ ಆಯಿತು: {village}\nಮಿಂಚು ಬರುವ ಮೊದಲು ನಿಮಗೆ ಸಂದೇಶ ಮತ್ತು ಧ್ವನಿ ಸಂದೇಶ ಬರುತ್ತದೆ.\nಹತ್ತಿರದ ಸುರಕ್ಷಿತ ಸ್ಥಳ: {shelter}\n/status – ಈಗಿನ ಸ್ಥಿತಿ\nಸಿಡಿಲು ಸುರಕ್ಷತೆಯ ಬಗ್ಗೆ ಪ್ರಶ್ನೆ ಕೇಳಲು ಸಂದೇಶ ಟೈಪ್ ಮಾಡಿ.",
+        "hi": "✅ पंजीकरण हो गया: {village}\nबिजली आने से पहले आपको संदेश और आवाज़ संदेश मिलेगा।\nनज़दीकी सुरक्षित जगह: {shelter}\n/status – अभी की स्थिति\nबिजली से सुरक्षा के बारे में सवाल पूछने के लिए संदेश लिखें।",
+        "te": "✅ నమోదు పూర్తైంది: {village}\nపిడుగులు రాకముందే మీకు సందేశం, వాయిస్ మెసేజ్ వస్తుంది.\nదగ్గరలోని సురక్షిత స్థలం: {shelter}\n/status – ప్రస్తుత స్థితి\nపిడుగు భద్రత గురించి ప్రశ్న అడగడానికి సందేశం టైప్ చేయండి.",
+        "en": "✅ Registered: {village}\nYou'll get a message and a voice note before lightning reaches you.\nNearest safe shelter: {shelter}\n/status – current status\nType a message to ask a lightning-safety question.",
     },
     "status_clear": {
         "kn": "🟢 {village}: ಈಗ ಮಿಂಚಿನ ಅಪಾಯ ಇಲ್ಲ.",
@@ -59,6 +62,18 @@ STR = {
         "en": "{icon} {village}: {level}. About {eta} min.",
     },
     "not_registered": {"en": "You are not registered yet. Send /start."},
+    "ask_hint": {
+        "kn": "ನಿಮ್ಮ ಸಿಡಿಲು ಸುರಕ್ಷತೆಯ ಪ್ರಶ್ನೆಯನ್ನು ಸಂದೇಶವಾಗಿ ಕಳುಹಿಸಿ. ಉದಾ: ಮರದ ಕೆಳಗೆ ನಿಲ್ಲಬಹುದೇ?",
+        "hi": "बिजली से सुरक्षा का अपना सवाल संदेश में भेजें। जैसे: क्या पेड़ के नीचे खड़े हो सकते हैं?",
+        "te": "మీ పిడుగు భద్రత ప్రశ్నను సందేశంగా పంపండి. ఉదా: చెట్టు కింద నిలబడవచ్చా?",
+        "en": "Send your lightning-safety question as a message. For example: can I stand under a tree?",
+    },
+    "ask_limit": {
+        "kn": "ಈ ಗಂಟೆಯ ಪ್ರಶ್ನೆಗಳ ಮಿತಿ ಮುಗಿದಿದೆ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಪ್ರಯತ್ನಿಸಿ. ತುರ್ತು ಇದ್ದರೆ 112 ಗೆ ಕರೆ ಮಾಡಿ.",
+        "hi": "इस घंटे के सवालों की सीमा पूरी हो गई है। थोड़ी देर बाद कोशिश करें। आपात स्थिति में 112 पर कॉल करें।",
+        "te": "ఈ గంట ప్రశ్నల పరిమితి ముగిసింది. కొంత సేపటి తర్వాత ప్రయత్నించండి. అత్యవసరమైతే 112కి కాల్ చేయండి.",
+        "en": "You have used this hour's questions. Please try again a little later. In an emergency call 112.",
+    },
     "stopped": {"en": "You will no longer receive Minchu alerts. Send /start to subscribe again."},
     "safe_btn": {"kn": "✅ ನಾನು ಸುರಕ್ಷಿತ", "hi": "✅ मैं सुरक्षित हूँ", "te": "✅ నేను సురక్షితం", "en": "✅ I'm safe"},
     "help_btn": {"kn": "🆘 ಸಹಾಯ ಬೇಕು", "hi": "🆘 मदद चाहिए", "te": "🆘 సహాయం కావాలి", "en": "🆘 Need help"},
@@ -83,6 +98,7 @@ class TelegramBot:
         self.username: str | None = None
         self.running = False
         self._client: httpx.AsyncClient | None = None
+        self.ask_limit = RateLimiter(15, 3600)  # questions per hour per chat (they use the free Groq quota)
 
     async def _call(self, method: str, **kwargs: Any) -> Any:
         assert self._client is not None
@@ -103,6 +119,7 @@ class TelegramBot:
                     "commands": [
                         {"command": "start", "description": "Register for lightning alerts"},
                         {"command": "status", "description": "Lightning status for my village"},
+                        {"command": "ask", "description": "Ask a lightning-safety question"},
                         {"command": "stop", "description": "Stop alerts"},
                     ]
                 },
@@ -165,6 +182,13 @@ class TelegramBot:
             self.core.telegram_unsubscribe(chat_id)
             await self.send(chat_id, t("stopped", "en"))
             return
+        if text.startswith("/ask"):
+            question = text[4:].strip()
+            if question:
+                await self.answer_question(chat_id, question)
+            else:
+                await self.send(chat_id, t("ask_hint", (self.core.telegram_person(chat_id) or {}).get("language", st.get("lang", "kn"))))
+            return
         if st.get("step") == "village" and text:
             matches = self.core.search_villages(text, limit=8)
             lang = st.get("lang", "kn")
@@ -177,7 +201,27 @@ class TelegramBot:
             ]
             await self.send(chat_id, t("pick_village", lang), markup={"inline_keyboard": rows})
             return
-        await self.send(chat_id, "⚡ Minchu: /start · /status · /stop")
+        if text and not text.startswith("/"):
+            await self.answer_question(chat_id, text)  # a typed question: Ask Minchu
+            return
+        await self.send(chat_id, "⚡ Minchu: /start · /status · /ask · /stop")
+
+    async def answer_question(self, chat_id: str, question: str) -> None:
+        """Ask Minchu for a registered person: their language, their village's current status as context."""
+        person = self.core.telegram_person(chat_id)
+        if person is None:
+            await self.send(chat_id, t("not_registered", "en"))
+            return
+        lang = person["language"]
+        if not self.ask_limit.allow(chat_id):
+            await self.send(chat_id, t("ask_limit", lang))
+            return
+        try:
+            await self._call("sendChatAction", json={"chat_id": chat_id, "action": "typing"})
+        except Exception:
+            pass
+        text, _ = await ai.ask(question[:500], lang, self.core.village_context(person["village_id"]))
+        await self.send(chat_id, text)
 
     async def on_callback(self, cq: dict) -> None:
         data = cq.get("data", "")

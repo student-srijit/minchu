@@ -1,0 +1,177 @@
+{
+  "name": "Minchu storm history: Raichur, Yadgir, Koppal",
+  "period": {
+    "start": "2025-10-05",
+    "end": "2026-11-26"
+  },
+  "points": 20,
+  "hoursPerPoint": 10032,
+  "thunderHours": 630,
+  "thunderDays": 84,
+  "widespreadDays": 54,
+  "afternoonShare": 0.6285714285714286,
+  "byMonth": [
+    {
+      "ym": "2025-10",
+      "hours": 106
+    },
+    {
+      "ym": "2025-11",
+      "hours": 5
+    },
+    {
+      "ym": "2025-12",
+      "hours": 5
+    },
+    {
+      "ym": "2026-01",
+      "hours": 0
+    },
+    {
+      "ym": "2026-02",
+      "hours": 0
+    },
+    {
+      "ym": "2026-03",
+      "hours": 1
+    },
+    {
+      "ym": "2026-04",
+      "hours": 0
+    },
+    {
+      "ym": "2026-05",
+      "hours": 9
+    },
+    {
+      "ym": "2026-06",
+      "hours": 110
+    },
+    {
+      "ym": "2026-07",
+      "hours": 171
+    },
+    {
+      "ym": "2026-08",
+      "hours": 169
+    },
+    {
+      "ym": "2026-09",
+      "hours": 51
+    },
+    {
+      "ym": "2026-10",
+      "hours": 2
+    },
+    {
+      "ym": "2026-11",
+      "hours": 1
+    }
+  ],
+  "byHour": [
+    {
+      "hour": 0,
+      "hours": 8
+    },
+    {
+      "hour": 1,
+      "hours": 6
+    },
+    {
+      "hour": 2,
+      "hours": 4
+    },
+    {
+      "hour": 3,
+      "hours": 5
+    },
+    {
+      "hour": 4,
+      "hours": 3
+    },
+    {
+      "hour": 5,
+      "hours": 1
+    },
+    {
+      "hour": 6,
+      "hours": 2
+    },
+    {
+      "hour": 7,
+      "hours": 4
+    },
+    {
+      "hour": 8,
+      "hours": 1
+    },
+    {
+      "hour": 9,
+      "hours": 4
+    },
+    {
+      "hour": 10,
+      "hours": 8
+    },
+    {
+      "hour": 11,
+      "hours": 13
+    },
+    {
+      "hour": 12,
+      "hours": 24
+    },
+    {
+      "hour": 13,
+      "hours": 28
+    },
+    {
+      "hour": 14,
+      "hours": 64
+    },
+    {
+      "hour": 15,
+      "hours": 91
+    },
+    {
+      "hour": 16,
+      "hours": 103
+    },
+    {
+      "hour": 17,
+      "hours": 88
+    },
+    {
+      "hour": 18,
+      "hours": 50
+    },
+    {
+      "hour": 19,
+      "hours": 50
+    },
+    {
+      "hour": 20,
+      "hours": 32
+    },
+    {
+      "hour": 21,
+      "hours": 22
+    },
+    {
+      "hour": 22,
+      "hours": 13
+    },
+    {
+      "hour": 23,
+      "hours": 6
+    }
+  ],
+  "cape": {
+    "threshold": 2000,
+    "highCapeTalukDays": 940,
+    "highCapeWithThunder": 113,
+    "thunderTalukDays": 438,
+    "thunderWithHighCape": 113
+  },
+  "builtFrom": "2026-11-29T14:40:13+00:00"
+}

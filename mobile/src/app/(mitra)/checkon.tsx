@@ -64,7 +64,7 @@ export default function Checkon() {
         <TopBar title="Check-on" kn="ವಿಚಾರಿಸಿ" />
         <NetBanner />
         <T size={13} color={C.muted}>
-          People in your village who have not pressed 1 (safe). Anyone asking for help is at the top. Unreachable people appear after 3 missed calls.
+          People in your village who have not confirmed they are safe. Anyone asking for help is at the top, then people the alert could not reach (no Telegram or app). Visit or phone them.
         </T>
         {data ? (
           <Row style={{ flexWrap: "wrap" }}>
@@ -92,7 +92,7 @@ export default function Checkon() {
                     {it.person.role} · {it.village} · {it.person.keypad_phone ? "keypad phone" : "smartphone"}
                   </T>
                   <T size={12.5} color={isHelp ? "#ff9a9b" : it.escalated ? "#ffd06b" : C.muted} style={{ marginTop: 2 }}>
-                    {isHelp ? "Pressed 2 - needs help · ಸಹಾಯ ಬೇಕು" : it.escalated ? `No answer after ${it.attempts} calls · ಕರೆ ಸ್ವೀಕರಿಸಿಲ್ಲ` : `Status: ${it.status.replace("_", " ")}`}
+                    {isHelp ? "Asked for help · ಸಹಾಯ ಬೇಕು" : it.escalated ? it.attempts ? `No answer after ${it.attempts} tries · ಉತ್ತರವಿಲ್ಲ` : `Alert could not reach them (no Telegram or app) · ತಲುಪಿಲ್ಲ` : `Status: ${it.status.replace("_", " ")}`}
                   </T>
                 </View>
               </Row>

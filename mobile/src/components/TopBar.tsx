@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 import { useApp } from "@/lib/store";
 import { C } from "@/lib/theme";
+import AccountChip from "./AccountChip";
 import Icon from "./Icon";
 
 export default function TopBar({ title, kn }: { title: string; kn?: string }) {
@@ -22,6 +23,7 @@ export default function TopBar({ title, kn }: { title: string; kn?: string }) {
           </Text>
         </View>
       </View>
+      <AccountChip />
       <Pressable onPress={() => router.push("/settings")} hitSlop={10} style={{ padding: 6 }}>
         <Icon name="sliders" color={C.muted} />
       </Pressable>

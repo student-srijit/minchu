@@ -47,6 +47,15 @@ export interface ScenarioT {
   cells: number;
   running?: boolean;
   elapsed_min?: number;
+  /** 'replay' = a reconstruction of a real past storm day from the storm-history dataset (model-derived); 'simulation' = a hand-written scenario. */
+  kind?: "replay" | "simulation";
+  /** replays only: the day being replayed (YYYY-MM-DD) */
+  date?: string;
+  /** replays only: the taluks with thunder (names, or just how many) */
+  taluks?: string[] | number;
+  /** replays only: the busiest hour (IST), as 16 or "16:00" */
+  peak_hour?: number | string;
+  real_data?: boolean;
 }
 
 export interface Snapshot {
@@ -221,6 +230,14 @@ export interface Integration {
   enabled: boolean;
   label: string;
   kind: "data" | "ai" | "channel";
+  /** every integration Minchu uses is free except the optional Twilio demo-call trial (free: false, trial: true) */
+  free?: boolean;
+  /** the optional Twilio trial: demo calls to approved numbers only */
+  trial?: boolean;
+  demo_numbers?: number;
+  /** database only: false means registrations vanish when the engine restarts */
+  persistent?: boolean;
+  detail?: string;
   env?: string;
   webhooks?: boolean;
   error?: string;
@@ -255,3 +272,69 @@ export interface StormT {
   summary_md: string;
   ai_generated: boolean;
 }
+
+// ---------- Field safety clock (GET /api/forecast) ----------
+export type ForecastLevel = "low" | "moderate" | "high" | "severe";
+
+export interface ForecastHour {
+  /** 'YYYY-MM-DDTHH:00' in Indian Standard Time */
+  time_ist: string;
+  /** 0..1 */
+  risk: number;
+  level: ForecastLevel;
+  thunder: boolean;
+  cape: number | null;
+  precip_mm: number | null;
+  temp_c: number | null;
+  gust_kmh: number | null;
+}
+
+export interface ForecastT {
+  village_id: number;
+  village: string;
+  source: string;
+  generated_at: string;
+  basis: string;
+  hours: ForecastHour[];
+  summary: {
+    peak: { time_ist: string; risk: number; level: ForecastLevel } | null;
+    safe_until: string | null;
+    best_window: { start: string; end: string } | null;
+    leave_field_by: string | null;
+    text: Record<string, string>;
+  };
+}
+
+// ---------- Citizen ground truth (GET /api/ground) ----------
+export interface GroundReport {
+  id: number;
+  /** strike | damage | injury (injury positions are rounded to about 1 km by the engine) */
+  kind: string;
+  lat: number;
+  lon: number;
+  village_id: number | null;
+  village: string | null;
+  ts: string;
+}
+
+export interface GroundCluster {
+  lat: number;
+  lon: number;
+  count: number;
+  kind: string;
+  first_ts: string;
+  last_ts: string;
+  villages: string[];
+  /** true when the cluster lies near a storm cell the engine is tracking */
+  matches_cell: boolean;
+  nearest_cell_km: number | null;
+}
+
+export interface GroundT {
+  generated_at: string;
+  minutes: number;
+  reports: GroundReport[];
+  clusters: GroundCluster[];
+  stats: { strike_reports: number; people_reporting: number; confirmed_clusters: number };
+}
+

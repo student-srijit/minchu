@@ -8,7 +8,7 @@ export default function Page() {
   return (
     <AppShell>
       <PageHeader kicker="ನೋಂದಣಿ · Sign up" title="Get lightning alerts for your village">
-        Three ways in, from a ₹1,000 keypad phone to a smartphone. All are free for the villager.
+        Three ways to be protected: Telegram, the Minchu app, or the village siren and a volunteer who checks on you. All are free for the villager.
       </PageHeader>
       <JoinPage />
     </AppShell>

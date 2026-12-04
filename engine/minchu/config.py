@@ -1,8 +1,9 @@
 """Runtime configuration, read from environment variables (and an optional .env file).
 
-Every external service is optional. With no keys at all Minchu runs fully in
-simulation: storms are simulated, calls ring the in-browser phone simulator,
-and synthetic villagers answer. Each key you add switches one channel to real.
+Everything Minchu uses is free. Every external service is optional: with no keys at all it
+runs on free weather feeds (Open-Meteo, MET Norway) and the template alerts. Each free key you
+add switches one capability on: TELEGRAM_BOT_TOKEN (the alert channel), GROQ_API_KEY (the officer
+brief, speech-to-text, "Ask Minchu") and DATABASE_URL (a free Postgres so data survives restarts).
 """
 
 from __future__ import annotations
@@ -45,6 +46,15 @@ def _float(name: str, default: float) -> float:
         return default
 
 
+
+def normalize_phone(phone: str) -> str:
+    """Digits and a leading '+' only; a bare 10-digit-or-longer Indian number gets +91 (same rule the API uses)."""
+    p = "".join(ch for ch in (phone or "") if ch.isdigit() or ch == "+")
+    if p and not p.startswith("+"):
+        p = "+91" + p[-10:] if len(p) >= 10 else p
+    return p
+
+
 @dataclass
 class Settings:
     database_url: str = field(
@@ -68,39 +78,30 @@ class Settings:
     admin_token: str = field(default_factory=lambda: os.environ.get("MINCHU_ADMIN_TOKEN", ""))
     cors_origins: str = field(default_factory=lambda: os.environ.get("MINCHU_CORS_ORIGINS", "*"))
 
-    # Demo person (the "judge's phone"): a real number gets real Twilio calls.
+    # MINCHU_DEMO_PHONE: the numbers an OPTIONAL Twilio trial may call (comma-separated, E.164, e.g.
+    # "+919876543210,+919812345678"): the operator's own verified phones. Nothing is ever dialled outside this list.
+    # In development the first one is also the seeded demo person's phone.
     demo_phone: str = field(default_factory=lambda: os.environ.get("MINCHU_DEMO_PHONE", ""))
     demo_language: str = field(default_factory=lambda: os.environ.get("MINCHU_DEMO_LANGUAGE", "kn"))
 
-    # Twilio (voice IVR, SMS, WhatsApp sandbox)
+    # Twilio TRIAL (optional, demo calls only; not free forever): one verified number rings in Kannada with press-1 to confirm.
+    # Everything else in Minchu is free and works without it. See channels/twilio.py: only MINCHU_DEMO_PHONE numbers are reachable.
     twilio_sid: str = field(default_factory=lambda: os.environ.get("TWILIO_ACCOUNT_SID", ""))
     twilio_token: str = field(default_factory=lambda: os.environ.get("TWILIO_AUTH_TOKEN", ""))
     twilio_from: str = field(default_factory=lambda: os.environ.get("TWILIO_FROM_NUMBER", ""))
-    twilio_whatsapp_from: str = field(
-        default_factory=lambda: os.environ.get("TWILIO_WHATSAPP_FROM", "")
-    )
     twilio_validate: bool = field(default_factory=lambda: _bool("TWILIO_VALIDATE_SIGNATURE", True))
 
-    # Telegram bot (free) - alerts with voice note + "I'm safe" button
+    # Telegram bot (free): self-registration, alerts with a voice note + "I'm safe" buttons, Ask Minchu
     telegram_token: str = field(default_factory=lambda: os.environ.get("TELEGRAM_BOT_TOKEN", ""))
 
-    # Sarvam AI (Indian-language TTS / STT)
-    sarvam_key: str = field(default_factory=lambda: os.environ.get("SARVAM_API_KEY", ""))
-    sarvam_tts_model: str = field(
-        default_factory=lambda: os.environ.get("SARVAM_TTS_MODEL", "bulbul:v2")
-    )
-    sarvam_speaker: str = field(default_factory=lambda: os.environ.get("SARVAM_SPEAKER", "anushka"))
-    sarvam_stt_model: str = field(
-        default_factory=lambda: os.environ.get("SARVAM_STT_MODEL", "saarika:v2.5")
-    )
-    gtts_enabled: bool = field(default_factory=lambda: _bool("MINCHU_GTTS", True))
+    # Groq (free tier): officer situation brief and storm report, Kannada/Hindi/Telugu speech-to-text
+    # (Whisper) and "Ask Minchu" safety answers. Alerts never depend on it: they use fixed templates.
+    groq_key: str = field(default_factory=lambda: os.environ.get("GROQ_API_KEY", ""))
+    groq_model: str = field(default_factory=lambda: os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile"))
+    groq_stt_model: str = field(default_factory=lambda: os.environ.get("GROQ_STT_MODEL", "whisper-large-v3"))
 
-    # Claude (alert personalisation, situation briefs, post-storm reports)
-    anthropic_key: str = field(default_factory=lambda: os.environ.get("ANTHROPIC_API_KEY", ""))
-    claude_model: str = field(
-        default_factory=lambda: os.environ.get("MINCHU_CLAUDE_MODEL", "claude-opus-5-5")
-    )
-    ai_messages: bool = field(default_factory=lambda: _bool("MINCHU_AI_MESSAGES", True))
+    # Google Translate text-to-speech (gTTS, free): the voice notes and in-app audio
+    gtts_enabled: bool = field(default_factory=lambda: _bool("MINCHU_GTTS", True))
 
     # MQTT for ESP32 beacons (public HiveMQ broker by default)
     mqtt_enabled: bool = field(default_factory=lambda: _bool("MQTT_ENABLED", False))
@@ -126,76 +127,88 @@ class Settings:
     audio_dir: Path = field(default_factory=lambda: Path(os.environ.get("MINCHU_AUDIO_DIR") or ENGINE_DIR / "var" / "audio"))
 
     @property
-    def twilio_enabled(self) -> bool:
-        return bool(self.twilio_sid and self.twilio_token and self.twilio_from)
-
-    @property
-    def whatsapp_enabled(self) -> bool:
-        return bool(self.twilio_sid and self.twilio_token and self.twilio_whatsapp_from)
-
-    @property
     def telegram_enabled(self) -> bool:
         return bool(self.telegram_token)
 
     @property
-    def sarvam_enabled(self) -> bool:
-        return bool(self.sarvam_key)
+    def twilio_enabled(self) -> bool:
+        return bool(self.twilio_sid and self.twilio_token and self.twilio_from)
 
     @property
-    def claude_enabled(self) -> bool:
-        return bool(self.anthropic_key)
+    def demo_phones(self) -> list[str]:
+        """The approved demo numbers, normalised (see MINCHU_DEMO_PHONE). The only numbers Twilio may ever reach."""
+        out: list[str] = []
+        for raw in self.demo_phone.replace(";", ",").split(","):
+            n = normalize_phone(raw)
+            if len(n) >= 8 and n not in out:
+                out.append(n)
+        return out
+
+    @property
+    def groq_enabled(self) -> bool:
+        return bool(self.groq_key)
 
     def integrations(self) -> dict[str, dict]:
-        """Status of every external service, shown on the dashboard's settings page."""
+        """Status of every external service (all free), shown on the dashboard's settings page."""
         from .ai import status as ai_status
 
+        db = storage_info()
         return {
-            "open_meteo": {"enabled": True, "label": "Open-Meteo weather", "kind": "data"},
-            "met_no": {"enabled": True, "label": "MET Norway weather (automatic fallback)", "kind": "data"},
-            "osm": {"enabled": True, "label": "OpenStreetMap villages & shelters", "kind": "data"},
-            "claude": {
-                "enabled": self.claude_enabled and ai_status.get("ok") is not False,
-                "label": f"Claude ({self.claude_model})",
+            "open_meteo": {"enabled": True, "label": "Open-Meteo weather", "kind": "data", "free": True},
+            "met_no": {"enabled": True, "label": "MET Norway weather (automatic fallback)", "kind": "data", "free": True},
+            "osm": {"enabled": True, "label": "OpenStreetMap villages & shelters", "kind": "data", "free": True},
+            "esri_tiles": {"enabled": True, "label": "Esri dark basemap tiles", "kind": "data", "free": True},
+            "database": {
+                "enabled": True,
+                "label": f"Database ({db['engine']}, {'persistent' if db['persistent'] else 'temporary: lost on restart'})",
+                "kind": "data",
+                "free": True,
+                "persistent": db["persistent"],
+                "env": "DATABASE_URL",
+            },
+            "groq": {
+                "enabled": self.groq_enabled and ai_status.get("ok") is not False,
+                "label": f"Groq AI ({self.groq_model}): officer brief, speech-to-text, Ask Minchu",
                 "kind": "ai",
-                "env": "ANTHROPIC_API_KEY",
+                "free": True,
+                "env": "GROQ_API_KEY",
                 "error": ai_status.get("error", ""),
             },
-            "sarvam": {
-                "enabled": self.sarvam_enabled,
-                "label": "Sarvam AI Kannada voice",
-                "kind": "ai",
-                "env": "SARVAM_API_KEY",
-            },
-            "gtts": {"enabled": self.gtts_enabled, "label": "Google Translate TTS (fallback)", "kind": "ai"},
-            "twilio_voice": {
-                "enabled": self.twilio_enabled,
-                "label": "Twilio voice calls (IVR)",
-                "kind": "channel",
-                "env": "TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN / TWILIO_FROM_NUMBER",
-                "webhooks": bool(self.public_base_url),
-            },
-            "twilio_sms": {"enabled": self.twilio_enabled, "label": "Twilio SMS", "kind": "channel"},
-            "whatsapp": {
-                "enabled": self.whatsapp_enabled,
-                "label": "WhatsApp (Twilio sandbox)",
-                "kind": "channel",
-                "env": "TWILIO_WHATSAPP_FROM",
-            },
+            "gtts": {"enabled": self.gtts_enabled, "label": "Google Translate voice (gTTS)", "kind": "ai", "free": True},
             "telegram": {
                 "enabled": self.telegram_enabled,
                 "label": "Telegram bot",
                 "kind": "channel",
+                "free": True,
                 "env": "TELEGRAM_BOT_TOKEN",
             },
-            "expo_push": {"enabled": True, "label": "Expo push (Mitra app)", "kind": "channel"},
+            "twilio": {
+                "enabled": self.twilio_enabled and bool(self.demo_phones),
+                "label": "Twilio trial (optional, demo calls only)",
+                "kind": "channel",
+                "free": False,
+                "trial": True,
+                "env": "TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN / TWILIO_FROM_NUMBER / MINCHU_DEMO_PHONE",
+                "demo_numbers": len(self.demo_phones),
+                "webhooks": bool(self.public_base_url),
+            },
+            "expo_push": {"enabled": True, "label": "Expo push (Mitra app)", "kind": "channel", "free": True},
             "mqtt": {
                 "enabled": self.mqtt_enabled,
                 "label": f"MQTT beacons ({self.mqtt_host})",
                 "kind": "channel",
+                "free": True,
                 "env": "MQTT_ENABLED",
             },
-            "virtual_phone": {"enabled": True, "label": "Phone simulator", "kind": "channel"},
         }
+
+
+def storage_info() -> dict:
+    """Which database is in use and whether it survives a restart (SQLite on a free host does not)."""
+    from .db import engine
+
+    name = engine.dialect.name
+    return {"engine": name, "persistent": name != "sqlite"}
 
 
 settings = Settings()

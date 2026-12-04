@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Switch, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import TopBar from "@/components/TopBar";
 import { Btn, Card, Chip, Field, Kicker, Row, Screen, T } from "@/components/ui";
 import VillageSearch from "@/components/VillageSearch";
@@ -14,11 +14,8 @@ const ROLES = [
   { key: "volunteer", label: "Volunteer · ಮಿತ್ರ" },
 ];
 const CHANNELS = [
-  { key: "voice", label: "Voice call" },
-  { key: "sms", label: "SMS" },
-  { key: "whatsapp", label: "WhatsApp" },
   { key: "telegram", label: "Telegram" },
-  { key: "app", label: "App" },
+  { key: "app", label: "Minchu app" },
 ];
 
 export default function Register() {
@@ -31,8 +28,7 @@ export default function Register() {
   const [phone, setPhone] = useState("");
   const [lang, setLang] = useState("kn");
   const [role, setRole] = useState("farmer");
-  const [channels, setChannels] = useState<string[]>(["voice", "sms"]);
-  const [keypad, setKeypad] = useState(true);
+  const [channels, setChannels] = useState<string[]>(["telegram", "app"]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [count, setCount] = useState(0);
@@ -43,13 +39,13 @@ export default function Register() {
 
   async function save() {
     if (!name.trim() || !village) return setMsg({ ok: false, text: "Name and village are required" });
-    if (channels.some((c) => c !== "app") && phone.replace(/\D/g, "").length < 10) return setMsg({ ok: false, text: "Enter a 10-digit mobile number for calls/SMS" });
+    if (phone.trim() && phone.replace(/\D/g, "").length < 10) return setMsg({ ok: false, text: "Enter a 10-digit mobile number, or leave it empty" });
     setBusy(true);
     setMsg(null);
     setCode(null);
     try {
-      const p = await api.post<Registered>("/api/people", { name: name.trim(), name_kn: nameKn.trim(), phone, village_id: village.id, language: lang, role, channels, keypad_phone: keypad, notes: "Registered by Minchu Mitra" });
-      setMsg({ ok: true, text: `✓ ${p.name} registered. They will be called in ${LANGS.find((l) => l.key === lang)?.label} when lightning approaches ${village.name}.` });
+      const p = await api.post<Registered>("/api/people", { name: name.trim(), name_kn: nameKn.trim(), phone, village_id: village.id, language: lang, role, channels, keypad_phone: false, notes: "Registered by Minchu Mitra" });
+      setMsg({ ok: true, text: `✓ ${p.name} registered. Alerts will come in ${LANGS.find((l) => l.key === lang)?.label} when lightning approaches ${village.name}. If they use neither Telegram nor the app, they will be on your check-on list.` });
       setCount((c) => c + 1);
       if (channels.includes("app")) setCode({ name: p.name, token: p.token });
       setName("");
@@ -66,7 +62,7 @@ export default function Register() {
     <Screen>
       <TopBar title="Register" kn="ನೋಂದಣಿ" />
       <T size={13} color={C.muted}>
-        One keypad phone number is enough. No app or smartphone needed. {count ? `${count} registered this session.` : ""}
+        Alerts are free and arrive on Telegram or the Minchu app. Someone with neither is not forgotten: they go to the top of your check-on list during a storm, so you can visit them. {count ? `${count} registered this session.` : ""}
       </T>
       <Card style={{ gap: 12 }}>
         <Field label="Name" value={name} onChangeText={setName} placeholder="e.g. Yellamma" />
@@ -75,7 +71,7 @@ export default function Register() {
         <VillageSearch selected={village} onSelect={setPicked} />
       </Card>
       <Card style={{ gap: 12 }}>
-        <Kicker>Language for the voice call</Kicker>
+        <Kicker>Language for alerts</Kicker>
         <Row style={{ flexWrap: "wrap" }}>
           {LANGS.map((l) => (
             <Chip key={l.key} label={l.label} active={lang === l.key} onPress={() => setLang(l.key)} />
@@ -87,20 +83,11 @@ export default function Register() {
             <Chip key={r.key} label={r.label} active={role === r.key} onPress={() => setRole(r.key)} />
           ))}
         </Row>
-        <Kicker>Reach by</Kicker>
+        <Kicker>Alerts reach them by</Kicker>
         <Row style={{ flexWrap: "wrap" }}>
           {CHANNELS.map((c) => (
             <Chip key={c.key} label={c.label} active={channels.includes(c.key)} onPress={() => toggle(c.key)} />
           ))}
-        </Row>
-        <Row style={{ justifyContent: "space-between" }}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <T weight="600">Keypad (feature) phone</T>
-            <T size={12} color={C.faint}>
-              Can&apos;t install apps or read long texts
-            </T>
-          </View>
-          <Switch value={keypad} onValueChange={setKeypad} trackColor={{ true: C.bolt, false: C.line2 }} thumbColor={keypad ? C.boltInk : C.muted} />
         </Row>
       </Card>
       {msg ? (

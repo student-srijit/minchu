@@ -3,16 +3,27 @@ import * as Haptics from "expo-haptics";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { router } from "expo-router";
 import { AppState } from "react-native";
-import { api, audioUrl, defaultEngineUrl, engineUrl, flushOutbox, hasEngine, setAuthToken, setEngineUrl, setUnauthorizedHandler, wsUrl, type CellT, type RespondResult, type VillageDetail } from "./api";
+import { api, audioUrl, defaultEngineUrl, engineUrl, flushOutbox, hasEngine, setAuth, setEngineUrl, setUnauthorizedHandler, wsUrl, type CellT, type RespondResult, type VillageDetail } from "./api";
+import { EMPTY_BOOK, activate, eraseAccount, eraseAll, forgetToken, getToken, loadBook, markNeedsCode, nextUsable, profileFromPerson, rememberToken, saveBook, upsert, usable, without, type Book, type Mode, type Profile } from "./accounts";
 import { playUrl, stopAudio } from "./audio";
-import { clearPersonalData } from "./offline/cache";
 import { setNet } from "./offline/net";
-import { clearToken, loadToken, saveToken } from "./session";
 import { speak } from "./speech";
 import { notifyNow, registerPush, setupNotifications } from "./notify";
 import { LEVEL_BY_CODE, LEVELS, type Level } from "./theme";
 
-export type Mode = "mitra" | "farmer";
+export type { Mode, Profile };
+
+/** What the sign-in and registration replies give us about a person. */
+export interface PersonLike {
+  id: number;
+  name: string;
+  role: string;
+  village_id: number;
+  language?: string;
+  village?: string | null;
+}
+
+const identityOf = (p: Profile) => ({ mode: p.mode, personId: p.personId, personName: p.name, villageId: p.villageId, language: p.language });
 
 export interface Settings {
   engineUrl: string;
@@ -61,7 +72,19 @@ interface Ctx {
   settings: Settings;
   loaded: boolean;
   update: (patch: Partial<Settings>) => Promise<void>;
-  reset: () => Promise<void>;
+  /** accounts remembered on this phone, and the one in use (null after sign-out) */
+  accounts: Profile[];
+  activeId: number | null;
+  /** remember this person (and their code) on the phone and make them the active account */
+  signIn: (person: PersonLike, token: string, villageName?: string) => Promise<Profile>;
+  /** use another remembered account; works with no internet. Returns null if it cannot be used (needs a new code) */
+  switchTo: (personId: number) => Profile | null;
+  /** leave the active account but keep every account saved */
+  signOut: () => void;
+  /** forget one account on this phone (its code, saved actions and saved answers). Returns the account now active, if any */
+  removeAccount: (personId: number) => Promise<Profile | null>;
+  /** forget every account on this phone */
+  removeAll: () => Promise<void>;
   live: LiveState;
   village: VillageDetail | null;
   refreshVillage: () => void;
@@ -116,6 +139,9 @@ const ALERT_TITLE: Record<string, string> = {
 export function AppProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings>({ engineUrl: defaultEngineUrl(), mode: null, personId: null, personName: "", villageId: null, language: "kn", token: null });
   const [loaded, setLoaded] = useState(false);
+  const [accounts, setAccounts] = useState<Profile[]>([]);
+  const [activeId, setActiveId] = useState<number | null>(null);
+  const bookRef = useRef<Book>(EMPTY_BOOK);
   const [notice, setNotice] = useState<string | null>(null);
   const [live, setLive] = useState<LiveState>(EMPTY_LIVE);
   const [villageState, setVillage] = useState<VillageDetail | null>(null);
@@ -138,28 +164,52 @@ export function AppProvider({ children }: { children: ReactNode }) {
     villageRef.current = village;
   }, [village]);
 
-  // ---------- settings persistence ----------
+  // ---------- accounts ----------
+  const commit = useCallback((book: Book) => {
+    bookRef.current = book;
+    setAccounts(book.list);
+    setActiveId(book.active);
+    void saveBook(book);
+  }, []);
+
+  /** Make one account (or nobody) the one the app is showing: network token, saved answers, screens. */
+  const applyActive = useCallback((p: Profile | null) => {
+    activate(p);
+    const base = settingsRef.current;
+    const next: Settings = p
+      ? { ...base, ...identityOf(p), token: getToken(p.personId) }
+      : { ...base, mode: null, personId: null, personName: "", villageId: null, language: "kn", token: null };
+    settingsRef.current = next;
+    setSettings(next);
+    setAlert(null);
+    setModalOpen(false);
+    stopAudio();
+    const { token: _t, ...plain } = next;
+    void _t;
+    AsyncStorage.setItem(KEY, JSON.stringify(plain)).catch(() => {});
+  }, []);
+
+  // ---------- settings + saved accounts ----------
   useEffect(() => {
     (async () => {
       try {
         const raw = await AsyncStorage.getItem(KEY);
-        if (raw) {
-          const saved = JSON.parse(raw) as Partial<Settings> & { demo?: boolean };
-          // 1.0 builds had an offline demo mode; its saved identity does not exist on the server, so start over
-          if (saved.demo) throw new Error("legacy demo settings");
-          const token = await loadToken();
-          // 1.0 / 1.1 installs have a person but no token; the server no longer accepts that, so they sign in again
-          if (saved.personId && !token) {
-            setNotice("Minchu now uses a personal sign-in code. Please register again, or sign in with the code your Minchu operator gives you.");
-            throw new Error("saved identity without a sign-in token");
-          }
-          const s = { ...settingsRef.current, ...saved, token } as Settings;
-          if (!s.engineUrl) s.engineUrl = defaultEngineUrl();
-          setEngineUrl(s.engineUrl);
-          setAuthToken(s.token);
-          settingsRef.current = s;
-          setSettings(s);
-        }
+        const saved = raw ? (JSON.parse(raw) as Partial<Settings>) : {};
+        const { book, legacyWithoutCode } = await loadBook();
+        // 1.0 / 1.1 installs have a person but no token; the server no longer accepts that, so they sign in again
+        if (legacyWithoutCode) setNotice("Minchu now uses a personal sign-in code. Please register again, or sign in with the code your Minchu operator gives you.");
+        bookRef.current = book;
+        setAccounts(book.list);
+        setActiveId(book.active);
+        const engine = saved.engineUrl || defaultEngineUrl();
+        setEngineUrl(engine);
+        let s: Settings = { ...settingsRef.current, engineUrl: engine };
+        // the app opens straight into the account that was last in use
+        const active = book.list.find((p) => p.personId === book.active) ?? null;
+        if (active) s = { ...s, ...identityOf(active), token: getToken(active.personId) };
+        activate(active);
+        settingsRef.current = s;
+        setSettings(s);
       } catch {
         /* first run */
       }
@@ -169,45 +219,105 @@ export function AppProvider({ children }: { children: ReactNode }) {
     })();
   }, []);
 
-  const update = useCallback(async (patch: Partial<Settings>) => {
-    const next = { ...settingsRef.current, ...patch };
-    if (patch.engineUrl !== undefined) setEngineUrl(next.engineUrl);
-    settingsRef.current = next;
-    if (patch.token !== undefined) {
-      setAuthToken(next.token); // before anything else runs, so the next request is already signed
-      if (next.token) setNotice(null);
-    }
-    setSettings(next);
-    const { token, ...plain } = next;
-    await AsyncStorage.setItem(KEY, JSON.stringify(plain));
-    if (patch.token !== undefined) await (token ? saveToken(token) : clearToken());
-  }, []);
+  const update = useCallback(
+    async (patch: Partial<Settings>) => {
+      const next = { ...settingsRef.current, ...patch };
+      if (patch.engineUrl !== undefined) setEngineUrl(next.engineUrl);
+      settingsRef.current = next;
+      let saving: Promise<void> | null = null;
+      if (patch.token && next.personId) {
+        // a new code for the active account (e.g. "Get a new code"): keep it in that account's keystore slot
+        saving = rememberToken(next.personId, patch.token);
+        setAuth(next.personId, patch.token); // before anything else runs, so the next request is already signed
+        setNotice(null);
+        const b = bookRef.current;
+        if (b.list.some((x) => x.personId === next.personId && x.needsCode)) commit({ ...b, list: b.list.map((x) => (x.personId === next.personId ? { ...x, needsCode: false } : x)) });
+      }
+      setSettings(next);
+      const { token: _t, ...plain } = next;
+      void _t;
+      await AsyncStorage.setItem(KEY, JSON.stringify(plain));
+      if (saving) await saving;
+      // keep the saved account card in step with changes to name / language
+      const b = bookRef.current;
+      const mine = next.personId ? b.list.find((x) => x.personId === next.personId) : null;
+      if (mine && (patch.language !== undefined || patch.personName !== undefined) && (mine.language !== next.language || mine.name !== next.personName)) {
+        commit({ ...b, list: b.list.map((x) => (x.personId === mine.personId ? { ...x, language: next.language, name: next.personName || x.name } : x)) });
+      }
+    },
+    [commit],
+  );
 
-  const reset = useCallback(async () => {
-    const next: Settings = { engineUrl: settingsRef.current.engineUrl, mode: null, personId: null, personName: "", villageId: null, language: "kn", token: null };
-    settingsRef.current = next;
-    setAuthToken(null);
-    setSettings(next);
-    setVillage(null);
-    setAlert(null);
-    setModalOpen(false);
-    stopAudio();
-    const { token: _t, ...plain } = next;
-    void _t;
-    await AsyncStorage.setItem(KEY, JSON.stringify(plain));
-    await clearToken();
-    await clearPersonalData();
-  }, []);
+  const signIn = useCallback(
+    async (person: PersonLike, token: string, villageName?: string) => {
+      const profile = profileFromPerson(person, villageName);
+      await rememberToken(profile.personId, token);
+      commit(upsert(bookRef.current, profile));
+      setNotice(null);
+      applyActive(profile);
+      return profile;
+    },
+    [commit, applyActive],
+  );
 
-  // the server rejected our token (rotated on another phone, or revoked): sign out and say why
+  const switchTo = useCallback(
+    (personId: number) => {
+      const b = bookRef.current;
+      const p = b.list.find((x) => x.personId === personId);
+      if (!p || !usable(p)) return null;
+      commit({ ...b, active: personId });
+      applyActive(p);
+      void flushOutbox();
+      return p;
+    },
+    [commit, applyActive],
+  );
+
+  const signOut = useCallback(() => {
+    commit({ ...bookRef.current, active: null });
+    applyActive(null);
+  }, [commit, applyActive]);
+
+  const removeAccount = useCallback(
+    async (personId: number) => {
+      await eraseAccount(personId);
+      let b = without(bookRef.current, personId);
+      const wasActive = bookRef.current.active === personId;
+      let now: Profile | null = null;
+      if (wasActive) {
+        now = nextUsable(b);
+        b = { ...b, active: now ? now.personId : null };
+      }
+      commit(b);
+      if (wasActive) applyActive(now);
+      return now;
+    },
+    [commit, applyActive],
+  );
+
+  const removeAll = useCallback(async () => {
+    await eraseAll(bookRef.current);
+    commit(EMPTY_BOOK);
+    applyActive(null);
+  }, [commit, applyActive]);
+
+  // the server rejected an account's code (rotated, or the person was removed): keep the account on the phone,
+  // mark it "needs a new code", and if it was the one in use, take the person to the accounts screen to fix it
   useEffect(() => {
-    setUnauthorizedHandler((used) => {
-      if (used !== settingsRef.current.token) return; // an old request that finished after signing out
-      setNotice("Your sign-in expired. Please sign in again with your code.");
-      void reset().then(() => router.replace("/onboarding"));
+    setUnauthorizedHandler((used, owner) => {
+      if (owner == null || getToken(owner) !== used) return; // a late reply for a code that is already gone
+      const who = bookRef.current.list.find((x) => x.personId === owner);
+      const wasActive = bookRef.current.active === owner;
+      void forgetToken(owner);
+      commit(markNeedsCode(bookRef.current, owner));
+      if (wasActive) {
+        applyActive(null);
+        setNotice(`${who?.name ? who.name + "'s" : "This account's"} sign-in code is no longer valid. Enter the new code, or remove the account.`);
+        router.replace("/accounts");
+      }
     });
     return () => setUnauthorizedHandler(null);
-  }, [reset]);
+  }, [commit, applyActive]);
 
   // ---------- village detail ----------
   const refreshVillage = useCallback(() => {
@@ -449,8 +559,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [loaded, settings.mode, settings.villageId, settings.personId, settings.token, settings.engineUrl, settings.language, raise, syncPending]);
 
   const value = useMemo<Ctx>(
-    () => ({ settings, loaded, update, reset, live, village, refreshVillage, alert, lastAlert, dismissAlert, syncPending, respond, replay, checkonTick, notice, clearNotice: () => setNotice(null) }),
-    [settings, loaded, update, reset, live, village, refreshVillage, alert, lastAlert, dismissAlert, syncPending, respond, replay, checkonTick, notice],
+    () => ({ settings, loaded, update, accounts, activeId, signIn, switchTo, signOut, removeAccount, removeAll, live, village, refreshVillage, alert, lastAlert, dismissAlert, syncPending, respond, replay, checkonTick, notice, clearNotice: () => setNotice(null) }),
+    [settings, loaded, update, accounts, activeId, signIn, switchTo, signOut, removeAccount, removeAll, live, village, refreshVillage, alert, lastAlert, dismissAlert, syncPending, respond, replay, checkonTick, notice],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

@@ -1,18 +1,23 @@
 """Storm scenarios for demos and drills.
 
-Scenarios are modelled on typical pre-monsoon / monsoon thunderstorm behaviour
-over north Karnataka (squall lines moving north-east, long-lived single cells,
-scattered afternoon 'popcorn' storms). They are simulations, not replays of a
-specific recorded storm.
+The three hand-written scenarios are modelled on typical pre-monsoon / monsoon
+thunderstorm behaviour over north Karnataka (squall lines moving north-east,
+long-lived single cells, scattered afternoon 'popcorn' storms). They are
+simulations. replay.py adds scenarios rebuilt from real past storm days in the
+project's own dataset (model-derived, not observed strikes); they are registered
+into SCENARIOS below.
 """
 
 from __future__ import annotations
 
+import logging
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from .storm import Cell, Strike, spawn_strikes
+
+log = logging.getLogger("minchu.simulator")
 
 
 @dataclass(frozen=True)
@@ -37,6 +42,8 @@ class Scenario:
     focus: tuple[float, float, float]  # lat, lon, zoom
     demo_point: tuple[float, float]  # where the demo villager lives (on the storm path)
     cells: tuple[CellSpec, ...]
+    # extra, JSON-friendly facts shown to the dashboard (replays: date, taluks, peak hour, real_data...)
+    meta: dict = field(default_factory=dict, compare=False)
 
     @property
     def duration_min(self) -> float:
@@ -51,6 +58,9 @@ class Scenario:
             "focus": list(self.focus),
             "duration_min": round(self.duration_min),
             "cells": len(self.cells),
+            "kind": "simulation",
+            "real_data": False,
+            **self.meta,
         }
 
 
@@ -201,3 +211,16 @@ class Simulator:
             return False
         all_spawned = len(self._spawned) == len(self.scenario.cells)
         return all_spawned and not self.cells and self.elapsed_min(now) > self.scenario.duration_min + all_clear_min + 2
+
+
+def _register_replays() -> None:
+    """Add the real-storm replays to SCENARIOS. Optional: a missing or broken data file never stops the engine."""
+    try:
+        from .replay import register
+
+        register(SCENARIOS)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("storm replays not available (%r)", exc)
+
+
+_register_replays()

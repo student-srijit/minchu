@@ -20,7 +20,7 @@ from typing import Any, Awaitable, Callable
 import httpx
 
 from . import ai
-from .config import settings
+from .config import settings, storage_info
 
 UA = {"User-Agent": "minchu-healthcheck/1.0"}
 Check = dict[str, Any]
@@ -165,36 +165,45 @@ async def check_telegram() -> tuple[bool | None, str]:
         return None, f"API reachable (HTTP {r.status_code}); set TELEGRAM_BOT_TOKEN to switch the bot on"
 
 
-async def check_twilio() -> tuple[bool | None, str]:
-    if not (settings.twilio_sid and settings.twilio_token):
-        return None, "not configured (TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN)"
-    async with httpx.AsyncClient(timeout=15) as c:
-        r = await c.get(f"https://api.twilio.com/2010-04-01/Accounts/{settings.twilio_sid}.json", auth=(settings.twilio_sid, settings.twilio_token))
-        if r.status_code != 200:
-            return False, f"HTTP {r.status_code}: credentials rejected"
-        acct = r.json()
-        hooks = "webhooks ON" if settings.public_base_url else "set PUBLIC_BASE_URL for keypress capture"
-        return True, f"account {acct.get('friendly_name')} ({acct.get('type')}, {acct.get('status')}); {hooks}"
-
-
-async def check_sarvam() -> tuple[bool | None, str]:
-    if not settings.sarvam_enabled:
-        return None, "not configured (SARVAM_API_KEY); gTTS is used instead"
-    from .tts import _sarvam
-
-    with tempfile.TemporaryDirectory() as d:
-        p = Path(d) / "s.wav"
-        ok = await _sarvam("ಮಿಂಚು ಪರೀಕ್ಷೆ", "kn", p)
-        return ok, f"Kannada voice generated ({p.stat().st_size if p.exists() else 0} bytes)"
-
-
-async def check_claude() -> tuple[bool | None, str]:
-    if not settings.claude_enabled:
-        return None, "not configured (ANTHROPIC_API_KEY); safety templates are used"
+async def check_groq() -> tuple[bool | None, str]:
+    """Groq (free tier): lists the models the key can use, which also proves the key is accepted."""
+    if not settings.groq_enabled:
+        return None, "not configured (GROQ_API_KEY): the officer brief uses a fixed summary, and Ask Minchu uses the standard safety text"
     await ai.verify()
     if ai.status["ok"]:
-        return True, f"{settings.claude_model} available to this key"
+        return True, f"model {ai.status['model']}; speech-to-text {settings.groq_stt_model}"
     return (False if ai.status["ok"] is False else None), ai.status["error"]
+
+
+async def check_twilio() -> tuple[bool | None, str]:
+    """The optional Twilio trial: fetches the account with the SID and token (free, no call is placed)."""
+    if not settings.twilio_enabled:
+        return None, "not configured (optional; demo calls only): TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN / TWILIO_FROM_NUMBER"
+    async with httpx.AsyncClient(timeout=15) as c:
+        r = await c.get(f"https://api.twilio.com/2010-04-01/Accounts/{settings.twilio_sid}.json", auth=(settings.twilio_sid, settings.twilio_token))
+    if r.status_code in (401, 403):
+        return False, "Twilio rejected the SID / token"
+    r.raise_for_status()
+    kind = r.json().get("type", "")
+    n = len(settings.demo_phones)
+    if not n:
+        return False, f"account OK ({kind or 'trial'}), but MINCHU_DEMO_PHONE is empty: no number may be called"
+    hooks = "webhooks on" if settings.public_base_url else "no public URL: calls speak once with no keypad"
+    return True, f"{kind or 'trial'} account, from {settings.twilio_from}, {n} approved demo number(s), {hooks}"
+
+
+async def check_database() -> tuple[bool | None, str]:
+    """Which database is in use, and whether it survives a restart."""
+    from sqlalchemy import text
+
+    from .db import engine
+
+    info = storage_info()
+    with engine.connect() as conn:
+        conn.execute(text("SELECT 1"))
+    if info["persistent"]:
+        return True, f"{info['engine']}: reachable, data survives restarts"
+    return None, "sqlite: data is lost whenever a free host restarts the server; set DATABASE_URL to a free Postgres (Neon, Supabase)"
 
 
 CHECKS: list[tuple[str, str, str, bool, Callable[[], Awaitable[tuple[bool | None, str]]]]] = [
@@ -207,21 +216,19 @@ CHECKS: list[tuple[str, str, str, bool, Callable[[], Awaitable[tuple[bool | None
     ("expo_push", "Expo push service", "free", False, check_expo_push),
     ("mqtt", "HiveMQ public MQTT broker", "free", False, check_mqtt),
     ("telegram", "Telegram Bot API", "free", True, check_telegram),
-    ("twilio", "Twilio voice / SMS / WhatsApp", "trial", True, check_twilio),
-    ("sarvam", "Sarvam AI voice", "free credits", True, check_sarvam),
-    ("claude", "Claude API", "paid", True, check_claude),
+    ("groq", "Groq AI (brief, speech-to-text, Ask Minchu)", "free", True, check_groq),
+    ("twilio", "Twilio trial (optional, demo calls only)", "trial", True, check_twilio),
+    ("database", "Database", "free", False, check_database),
 ]
 
 
 async def run_all() -> list[Check]:
     # Import heavy libraries first so a slow first import doesn't inflate the timings.
     def warm() -> None:
-        import anthropic  # noqa: F401
         import gtts  # noqa: F401
         import paho.mqtt.client  # noqa: F401
 
     await asyncio.to_thread(warm)
-    ai._get_client() if settings.claude_enabled else None
 
     async def one(key, label, kind, needs_key, fn):  # noqa: ANN001
         ok, detail, ms = await _timed(fn)

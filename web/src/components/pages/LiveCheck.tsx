@@ -57,7 +57,7 @@ export default function LiveCheck() {
       }
       bodyClass="p-0"
     >
-      {!res && !busy && !err && <p className="px-4 py-4 text-sm text-muted">Makes a real request to every service: weather, map tiles, Kannada voice, push, MQTT broker, Telegram, Twilio, Sarvam and Claude. Takes about 10 seconds.</p>}
+      {!res && !busy && !err && <p className="px-4 py-4 text-sm text-muted">Makes a real request to every service: weather (Open-Meteo, MET Norway), map tiles, Kannada voice, push, the MQTT broker, Telegram, Groq and the database. Everything is free; the optional Twilio demo-call trial is checked only if you set it up. Takes about 10 seconds.</p>}
       {err && <p className="px-4 py-4 text-sm text-[#ff8a8b]">{err}</p>}
       {busy && !res && <p className="px-4 py-4 text-sm text-muted">Contacting services…</p>}
       {res && (

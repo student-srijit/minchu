@@ -3,7 +3,6 @@ from datetime import datetime, timedelta
 import pytest
 
 from minchu import messages
-from minchu.channels import twilio
 from minchu.geo import bearing_deg, compass8, destination, haversine_km
 from minchu.nowcast import Nowcaster
 from minchu.simulator import SCENARIOS, Simulator
@@ -82,7 +81,6 @@ def test_templates_render(level, lang):
     assert t.text and "{" not in t.text
     if level == "warning":
         assert "25" in t.text and "1" in t.text and "2" in t.text
-        assert messages.validate_ai_text(t.text, level, 25)
 
 
 def test_shelter_phrase_and_fallback():
@@ -91,24 +89,32 @@ def test_shelter_phrase_and_fallback():
     assert messages.shelter_phrase(None, "kn") == messages.FALLBACK_SHELTER["kn"]
 
 
-def test_ai_validation_rejects_unsafe_text():
-    assert not messages.validate_ai_text("Go inside now.", "warning", 20)  # no keypad digits / minutes
-    assert not messages.validate_ai_text("x" * 600, "warning", 20)
+def test_chat_text_is_the_alert_with_a_header_and_no_keypad_hint():
+    out = messages.chat_text("warning", "en", "Go to the school now.", "Manvi")
+    assert out.splitlines()[0] == "⚡ LIGHTNING WARNING · Manvi" and out.endswith("Go to the school now.")
+    assert "Reply 1" not in out
 
 
-def test_twilio_signature_roundtrip(monkeypatch):
-    from minchu.config import settings
+@pytest.mark.parametrize("lang", ["kn", "hi", "te", "en"])
+def test_safety_answer_for_every_language_has_the_tips_and_emergency_numbers(lang):
+    shelter = {"kind": "school", "name": "GHPS Kavital", "name_kn": "ಸರ್ಕಾರಿ ಶಾಲೆ", "distance_m": 340, "bearing": 10}
+    calm = messages.safety_answer(lang)
+    assert messages.SAFETY_TIPS[lang] in calm and messages.EMERGENCY[lang] in calm and "112" in calm and "108" in calm
+    now = messages.safety_answer(lang, "warning", 23, shelter, "Kavital")
+    assert now.index("Kavital") < now.index(messages.SAFETY_TIPS[lang])  # what to do right now comes first
+    assert "{" not in now and "Press 1" not in now
 
-    monkeypatch.setattr(settings, "twilio_token", "secret")
-    params = {"CallSid": "CA1", "Digits": "1"}
-    sig = twilio.signature("https://x.example/twilio/gather/5", params, "secret")
-    assert twilio.valid_signature("https://x.example/twilio/gather/5", params, sig)
-    assert not twilio.valid_signature("https://x.example/twilio/gather/5", {**params, "Digits": "2"}, sig)
 
+def test_rate_limiter_counts_per_key_and_forgets_after_the_window(monkeypatch):
+    from minchu import ratelimit
 
-def test_twiml_has_gather_and_escapes():
-    xml = twilio.alert_twiml("A & B <x>", "kn", None, "https://h/twilio/gather/1", "https://h/twilio/voice/1?repeat=1")
-    assert "<Gather" in xml and "kn-IN" in xml and "&amp;" in xml and "&lt;x&gt;" in xml
+    rl = ratelimit.RateLimiter(2, 60)
+    t = [1000.0]
+    monkeypatch.setattr(ratelimit.time, "monotonic", lambda: t[0])
+    assert rl.allow("a") and rl.allow("a") and not rl.allow("a")
+    assert rl.allow("b")
+    t[0] += 61
+    assert rl.allow("a")
 
 
 # ----------------------------------------------------------------- MET Norway fallback

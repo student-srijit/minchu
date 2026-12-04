@@ -20,6 +20,16 @@ export async function playUrl(url: string | null) {
   }
 }
 
+/** The microphone needs a different audio mode. Call this when a recording ends so playback works again. */
+export async function resetPlaybackMode() {
+  try {
+    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true, interruptionMode: "doNotMix" });
+    modeSet = true;
+  } catch {
+    /* the next playUrl() sets the mode again */
+  }
+}
+
 export function stopAudio() {
   stopSpeech();
   if (!player) return;

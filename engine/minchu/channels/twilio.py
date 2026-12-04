@@ -1,6 +1,12 @@
-"""Twilio REST + TwiML helpers (voice IVR, SMS, WhatsApp). Uses plain HTTPS
-so there is no SDK dependency; the request validator implements Twilio's
-documented HMAC-SHA1 signature scheme."""
+"""OPTIONAL Twilio *trial* demo call (voice + a TwiML reply). Not part of the free default: Minchu runs without it.
+
+It exists so that, at a demo, ONE verified phone (the operator's own) can ring in Kannada and press 1 to confirm.
+Plain HTTPS, no SDK; the request validator implements Twilio's documented HMAC-SHA1 signature scheme.
+
+SAFETY: this module can only ever reach numbers listed in MINCHU_DEMO_PHONE. The check is in `_post`, the single
+function that talks to Twilio's REST API, so no caller (voice, SMS, anything added later) can bypass it. A real
+villager's number is never dialled, even if their record somehow asks for a call.
+"""
 
 from __future__ import annotations
 
@@ -11,7 +17,7 @@ from xml.sax.saxutils import escape
 
 import httpx
 
-from ..config import settings
+from ..config import normalize_phone, settings
 
 API = "https://api.twilio.com/2010-04-01/Accounts/{sid}"
 VOICES = {
@@ -26,11 +32,24 @@ class TwilioError(RuntimeError):
     pass
 
 
+class NotApprovedNumber(TwilioError):
+    """The number is not in MINCHU_DEMO_PHONE, so nothing was sent."""
+
+
+def is_approved(number: str) -> bool:
+    """Is `number` one of the approved demo numbers (MINCHU_DEMO_PHONE)?"""
+    n = normalize_phone((number or "").replace("whatsapp:", ""))
+    return bool(n) and n in settings.demo_phones
+
+
 def _auth() -> tuple[str, str]:
     return settings.twilio_sid, settings.twilio_token
 
 
 async def _post(path: str, data: dict) -> dict:
+    """The ONLY place that calls Twilio. Refuses any recipient that is not an approved demo number."""
+    if not is_approved(data.get("To", "")):
+        raise NotApprovedNumber("not an approved demo number")
     url = API.format(sid=settings.twilio_sid) + path
     async with httpx.AsyncClient(timeout=20) as client:
         r = await client.post(url, data=data, auth=_auth())
@@ -58,10 +77,7 @@ def speak(text: str, lang: str, audio_url: str | None) -> str:
 def alert_twiml(text: str, lang: str, audio_url: str | None, gather_action: str | None, repeat_url: str | None) -> str:
     body = speak(text, lang, audio_url)
     if gather_action:
-        inner = (
-            f'<Gather numDigits="1" timeout="8" action="{escape(gather_action)}" method="POST">'
-            f"{body}</Gather>"
-        )
+        inner = f'<Gather numDigits="1" timeout="8" action="{escape(gather_action)}" method="POST">{body}</Gather>'
         tail = f'<Redirect method="POST">{escape(repeat_url)}</Redirect>' if repeat_url else ""
         return f'<?xml version="1.0" encoding="UTF-8"?><Response>{inner}{tail}</Response>'
     return f'<?xml version="1.0" encoding="UTF-8"?><Response>{body}{body}</Response>'
@@ -70,14 +86,6 @@ def alert_twiml(text: str, lang: str, audio_url: str | None, gather_action: str 
 def say_twiml(text: str, lang: str, audio_url: str | None = None, hangup: bool = True) -> str:
     end = "<Hangup/>" if hangup else ""
     return f'<?xml version="1.0" encoding="UTF-8"?><Response>{speak(text, lang, audio_url)}{end}</Response>'
-
-
-def gather_twiml(text: str, lang: str, action: str, num_digits: int = 1, audio_url: str | None = None) -> str:
-    return (
-        '<?xml version="1.0" encoding="UTF-8"?><Response>'
-        f'<Gather numDigits="{num_digits}" timeout="10" action="{escape(action)}" method="POST">'
-        f"{speak(text, lang, audio_url)}</Gather>{_say(text, lang)}</Response>"
-    )
 
 
 async def create_call(to: str, *, url: str | None = None, twiml: str | None = None, status_callback: str | None = None) -> str:
@@ -98,26 +106,6 @@ async def create_call(to: str, *, url: str | None = None, twiml: str | None = No
     return resp["sid"]
 
 
-async def send_sms(to: str, body: str, status_callback: str | None = None) -> str:
-    data = {"To": to, "From": settings.twilio_from, "Body": body}
-    if status_callback:
-        data["StatusCallback"] = status_callback
-    resp = await _post("/Messages.json", data)
-    return resp["sid"]
-
-
-async def send_whatsapp(to: str, body: str, media_url: str | None = None) -> str:
-    to_addr = to if to.startswith("whatsapp:") else f"whatsapp:{to}"
-    from_addr = settings.twilio_whatsapp_from
-    if not from_addr.startswith("whatsapp:"):
-        from_addr = f"whatsapp:{from_addr}"
-    data = {"To": to_addr, "From": from_addr, "Body": body}
-    if media_url:
-        data["MediaUrl"] = media_url
-    resp = await _post("/Messages.json", data)
-    return resp["sid"]
-
-
 def signature(url: str, params: dict[str, str], token: str) -> str:
     payload = url + "".join(f"{k}{params[k]}" for k in sorted(params))
     digest = hmac.new(token.encode(), payload.encode("utf-8"), hashlib.sha1).digest()
@@ -125,8 +113,10 @@ def signature(url: str, params: dict[str, str], token: str) -> str:
 
 
 def valid_signature(url: str, params: dict[str, str], provided: str | None) -> bool:
-    if not settings.twilio_token or not settings.twilio_validate:
+    """Twilio signs every webhook with the auth token. Unsigned or wrongly signed requests are refused.
+    (Only the explicit TWILIO_VALIDATE_SIGNATURE=0 switch, for local testing, skips the check.)"""
+    if not settings.twilio_validate:
         return True
-    if not provided:
+    if not settings.twilio_token or not provided:
         return False
     return hmac.compare_digest(signature(url, params, settings.twilio_token), provided)

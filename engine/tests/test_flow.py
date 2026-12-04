@@ -114,20 +114,6 @@ def test_drill_labels_every_message_to_a_real_person(core):
     assert all(r.text.startswith(messages.DRILL_PREFIX[r.language]) for r in rows)
 
 
-def test_missed_call_helpline_is_labelled_in_a_drill_but_not_when_live(core):
-    from minchu import messages
-
-    with session_scope() as s:
-        s.add(Person(name="Helpline Test", name_kn="", phone="+919000000123", village_id=1, language="en", role="farmer", channels="voice", keypad_phone=True, is_synthetic=False, is_demo=False, notes=""))
-    core.mode = "sim"
-    drill_text, _ = core.inbound_call_status("+919000000123")
-    core.mode = "live"
-    live_text, _ = core.inbound_call_status("+919000000123")
-    core.mode = "sim"
-    assert drill_text.startswith(messages.DRILL_PREFIX["en"])
-    assert not live_text.startswith(messages.DRILL_PREFIX["en"]) and "DRILL" not in live_text
-
-
 def test_drill_prefix_exists_for_every_language():
     from minchu import messages
 

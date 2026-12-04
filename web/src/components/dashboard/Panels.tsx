@@ -21,7 +21,7 @@ export function KpiPanel() {
         <StatTile label="Villages in danger" value={stats.villages.danger} accent="var(--danger)" icon={<span aria-hidden>●</span>} sub={`${stats.villages.warning} warning · ${stats.villages.watch} watch`} />
         <StatTile label="People at risk" value={compact(stats.population_at_risk)} accent="var(--warn)" icon={<Users className="size-3" />} sub="in warned villages" />
         <StatTile label="Alerted" value={compact(p.alerted)} icon={<PhoneCall className="size-3" />} sub={`${compact(p.reached)} reached`} />
-        <StatTile label="Confirmed safe" value={pct(p.safe, p.alerted)} accent="var(--good)" icon={<CheckCircle2 className="size-3" />} sub={`${full(p.safe)} pressed 1`} />
+        <StatTile label="Confirmed safe" value={pct(p.safe, p.alerted)} accent="var(--good)" icon={<CheckCircle2 className="size-3" />} sub={`${full(p.safe)} confirmed`} />
         <StatTile label="Help requests" value={p.help} accent="var(--danger)" icon={<LifeBuoy className="size-3" />} sub={`${p.escalated} unreachable → volunteers`} />
         <StatTile label="Median time to safe" value={stats.median_confirm_min !== null ? `${stats.median_confirm_min}m` : "–"} icon={<Clock className="size-3" />} sub={`${stats.strikes.last_10min} strikes / 10 min`} />
       </div>
@@ -62,7 +62,7 @@ export function BriefCard() {
       kicker="Situation brief"
       title={
         <span className="inline-flex items-center gap-1.5">
-          <Sparkles className="size-3.5 text-bolt" /> {brief?.ai ? "Written by Claude" : "Duty analyst"}
+          <Sparkles className="size-3.5 text-bolt" /> {brief?.ai ? "Written by AI (Groq, free)" : "Duty analyst"}
         </span>
       }
       action={

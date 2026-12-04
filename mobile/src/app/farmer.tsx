@@ -1,8 +1,11 @@
 import { router } from "expo-router";
 import { useEffect } from "react";
 import { Pressable, Text, View } from "react-native";
+import AccountChip from "@/components/AccountChip";
 import Icon from "@/components/Icon";
 import LevelCard from "@/components/LevelCard";
+import SafetyClock from "@/components/SafetyClock";
+import SawLightning from "@/components/SawLightning";
 import SceneBanner from "@/components/SceneBanner";
 import { Btn, Card, Kicker, Row, Screen, T } from "@/components/ui";
 import { useApp } from "@/lib/store";
@@ -37,9 +40,12 @@ export default function Farmer() {
             </Row>
           </View>
         </Row>
+        <Row gap={4}>
+          <AccountChip />
         <Pressable onPress={() => router.push("/settings")} hitSlop={12} style={{ padding: 6 }}>
           <Icon name="sliders" color={C.muted} />
         </Pressable>
+        </Row>
       </Row>
 
       <SceneBanner level={level} stale={live.stale} />
@@ -64,6 +70,11 @@ export default function Farmer() {
           ) : null}
         </Card>
       ) : null}
+
+      <SafetyClock />
+
+      <SawLightning />
+      <Btn variant="solid" size="lg" title="Ask Minchu · ಮಿಂಚುವನ್ನು ಕೇಳಿ" sub="Speak or type your question" icon={<Icon name="mic" size={20} color={C.bolt} />} onPress={() => router.push("/ask")} />
 
       {lastAlert ? (
         <Card style={{ gap: 10 }}>

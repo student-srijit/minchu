@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build && node scripts/postbuild-export.mjs",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "data:summary": "node scripts/storm-history-summary.mjs"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

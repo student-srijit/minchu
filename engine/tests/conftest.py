@@ -13,17 +13,31 @@ from pathlib import Path
 import pytest
 
 TMP = Path(tempfile.mkdtemp(prefix="minchu-test-"))
+
+
+def _test_database_url() -> str:
+    """SQLite by default. MINCHU_TEST_DATABASE_URL runs the whole suite on Postgres instead. The suite writes fake
+    people and alerts, so it refuses any database whose name does not contain "test" (never point it at production)."""
+    url = os.environ.get("MINCHU_TEST_DATABASE_URL", "").strip()
+    if not url:
+        return f"sqlite:///{(TMP / 'test.db').as_posix()}"
+    from sqlalchemy.engine import make_url  # not minchu.*: importing it here would read the settings before they are set below
+
+    name = make_url(url.replace("postgres://", "postgresql://", 1)).database or ""
+    if "test" not in name.lower():
+        raise RuntimeError(f"MINCHU_TEST_DATABASE_URL points at database '{name}': the test suite only runs on a database whose name contains 'test'")
+    return url
+
+
 os.environ.update(
     {
-        "DATABASE_URL": f"sqlite:///{(TMP / 'test.db').as_posix()}",
+        "DATABASE_URL": _test_database_url(),
         "MINCHU_GTTS": "0",
         "MINCHU_WEATHER_PANEL": "0",
         "MINCHU_SIMULATE_RESPONSES": "1",
         "MINCHU_MODE": "sim",
         "MINCHU_SEED_DEMO": "1",
-        "ANTHROPIC_API_KEY": "",
-        "SARVAM_API_KEY": "",
-        "TWILIO_ACCOUNT_SID": "",
+        "GROQ_API_KEY": "",
         "TELEGRAM_BOT_TOKEN": "",
         "MQTT_ENABLED": "0",
         "MINCHU_DEMO_PHONE": "",

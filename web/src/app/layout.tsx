@@ -10,7 +10,7 @@ const kn = Noto_Sans_Kannada({ variable: "--font-kn", subsets: ["kannada"], weig
 export const metadata: Metadata = {
   title: "Minchu · ಮಿಂಚು — the lightning alert that reaches the field",
   description:
-    "Last-mile lightning early warning for rural Karnataka: storm nowcasting, Kannada voice calls to any phone, press-1-if-safe confirmations, volunteer check-ons and village beacons.",
+    "Last-mile lightning early warning for rural Karnataka: storm nowcasting, free Telegram and app alerts with a Kannada voice note, I'm-safe confirmations, volunteer check-ons and village siren beacons.",
   icons: { icon: "/icon.svg" },
 };
 

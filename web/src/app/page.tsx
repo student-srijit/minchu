@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Bell, Building2, Check, CloudLightning, Cpu, FileText, Hand, Languages, Phone, RadioTower, Satellite, ShieldCheck, Smartphone, Users, X, Zap } from "lucide-react";
+import { AlarmClock, ArrowRight, Bell, Building2, Check, CloudLightning, Cpu, Database, FileText, Hand, Languages, MessageCircleQuestion, RadioTower, Satellite, Send, ShieldCheck, Smartphone, Users, X, Zap } from "lucide-react";
 import { Logo } from "@/components/AppShell";
 import HeroVisual from "@/components/landing/HeroVisual";
 import HeroActions from "@/components/landing/HeroActions";
@@ -17,19 +17,19 @@ const STEPS = [
     icon: Bell,
     title: "Decide",
     kn: "ನಿರ್ಧಾರ",
-    body: "Every village gets an ETA. Watch (≤60 min) alerts volunteers and lights beacons amber. Warning (≤30 min) calls everyone. Farmers aren't woken up for storms that never arrive.",
+    body: "Every village gets an ETA. Watch (≤60 min) alerts volunteers and lights beacons amber. Warning (≤30 min) alerts everyone registered. Farmers aren't disturbed for storms that never arrive.",
   },
   {
-    icon: Phone,
+    icon: Send,
     title: "Reach",
     kn: "ತಲುಪು",
-    body: "A voice call in Kannada, Hindi or Telugu names the nearest pucca building and its direction, plus SMS, Telegram and WhatsApp, and a siren for people without phones.",
+    body: "A Telegram alert in Kannada, Hindi or Telugu, with a spoken voice note, names the nearest pucca building and its direction. The Minchu app speaks it aloud too. A village siren covers people without a smartphone.",
   },
   {
     icon: Hand,
     title: "Confirm",
     kn: "ದೃಢೀಕರಣ",
-    body: "Press 1 if safe, 2 for help. No answer after three tries puts the person on the village volunteer's check-on list. All clear only after 30 quiet minutes.",
+    body: "Tap “I'm safe” or “Need help”. No answer after three tries puts the person on the village volunteer's check-on list. All clear only after 30 quiet minutes.",
   },
   {
     icon: FileText,
@@ -41,20 +41,21 @@ const STEPS = [
 
 const GAP = [
   { label: "Forecast exists", app: true, minchu: true },
-  { label: "Works on a ₹1,000 keypad phone", app: false, minchu: true },
-  { label: "Works for people who can't read", app: false, minchu: true },
+  { label: "Spoken alert for people who can't read", app: false, minchu: true },
   { label: "Says where to go, by name", app: false, minchu: true },
-  { label: "Warns people with no phone", app: false, minchu: true },
+  { label: "Warns people with no smartphone (siren + volunteer)", app: false, minchu: true },
   { label: "Knows who is still out there", app: false, minchu: true },
+  { label: "Free for everyone who receives it", app: true, minchu: true },
 ];
 
 const STACK = [
   ["OpenStreetMap", "villages & shelters"],
   ["Open-Meteo", "live thunderstorm data"],
-  ["Claude", "alerts, briefs & reports"],
-  ["Sarvam AI", "Kannada voice"],
-  ["Twilio", "calls, SMS, WhatsApp"],
+  ["MET Norway", "weather fallback"],
+  ["Groq", "AI briefs, questions, Kannada speech-to-text (free)"],
+  ["gTTS", "Kannada voice notes"],
   ["Telegram", "free alerts + buttons"],
+  ["Neon Postgres", "persistent free database"],
   ["Expo", "Mitra volunteer app"],
   ["ESP32 + MQTT", "village beacons"],
 ];
@@ -71,6 +72,10 @@ export default function Home() {
           <a href="#how" className="hover:text-text">How it works</a>
           <a href="#basamma" className="hover:text-text">The farmer</a>
           <a href="#scale" className="hover:text-text">Scale</a>
+          <Link href="/clock" className="hover:text-text">Safety clock</Link>
+          <Link href="/ask" className="hover:text-text">Ask Minchu</Link>
+          <Link href="/data" className="hover:text-text">Open data</Link>
+          <Link href="/judges" className="hover:text-text">For judges</Link>
         </nav>
         <Link href="/dashboard" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-bolt px-3.5 text-sm font-semibold text-bolt-ink hover:bg-[#ffe073]">
           Command centre <ArrowRight className="size-4" />
@@ -139,7 +144,7 @@ export default function Home() {
             </h2>
             <p className="mt-2 text-muted">A composite of the people lightning kills: a cotton farmer in a village like Jawalagera, Sindhanur taluk, Raichur district.</p>
             <ul className="mt-6 space-y-3 text-sm text-[#c3cfdc]">
-              <li className="flex gap-3"><Smartphone className="size-4 shrink-0 text-faint" /> ₹1,200 keypad phone. No data, no apps.</li>
+              <li className="flex gap-3"><Smartphone className="size-4 shrink-0 text-faint" /> A ₹1,200 keypad phone. Her son&apos;s smartphone has Telegram, and volunteer Ravi knows who has none.</li>
               <li className="flex gap-3"><Languages className="size-4 shrink-0 text-faint" /> Speaks Kannada; reads slowly; no English.</li>
               <li className="flex gap-3"><CloudLightning className="size-4 shrink-0 text-faint" /> In an open field 6am–2pm, all monsoon. Pre-monsoon storms hit in the afternoon.</li>
               <li className="flex gap-3"><Building2 className="size-4 shrink-0 text-faint" /> The nearest pucca building is the Government Hospital, 350 m south-east.</li>
@@ -149,10 +154,10 @@ export default function Home() {
             {[
               ["13:12", "Storm cell forms 50 km south-west, moving north-east at 38 km/h", "text-faint"],
               ["13:25", "Watch: village volunteer Ravi gets an app alert, beacon at the panchayat office turns amber", "text-[#ffd06b]"],
-              ["13:26", "Warning: Basamma's phone rings. In Kannada: lightning in ~30 min, go to the Government Hospital 350 m south-east", "text-[#f8b190]"],
-              ["13:28", "She presses 1. The taluk dashboard marks her safe", "text-[#7ff08f]"],
+              ["13:26", "Warning: the family's Telegram buzzes with a Kannada voice note: lightning in ~30 min, go to the Government Hospital 350 m south-east", "text-[#f8b190]"],
+              ["13:28", "Her son taps “I'm safe”. The taluk dashboard marks the household safe", "text-[#7ff08f]"],
               ["13:55", "Lightning strikes 4 km away. Beacon flashes red, siren on. Basamma is already inside", "text-[#ff8a8b]"],
-              ["15:02", "No strikes within 15 km for 30 minutes. All-clear call: you can go back to the field", "text-[#7ff08f]"],
+              ["15:02", "No strikes within 15 km for 30 minutes. All-clear message: you can go back to the field", "text-[#7ff08f]"],
             ].map(([t, txt, cls]) => (
               <div key={t} className="flex gap-4 rounded-xl border border-line bg-bg/60 px-4 py-3">
                 <span className={`tnum w-12 shrink-0 font-mono text-sm font-semibold ${cls}`}>{t}</span>
@@ -189,7 +194,7 @@ export default function Home() {
           </div>
           <div className="mt-6 grid gap-4 md:grid-cols-3">
             {[
-              { icon: Phone, t: "Voice call", d: "Any phone. Twilio IVR with keypad capture, voices from Sarvam AI." },
+              { icon: Send, t: "Telegram + voice note", d: "Free on any smartphone. A Kannada voice note, the nearest shelter and I'm safe / Need help buttons." },
               { icon: RadioTower, t: "Village beacon", d: "₹400 ESP32 siren + light for labourers, children and anyone without a phone." },
               { icon: Users, t: "Minchu Mitra app", d: "Volunteers get the check-on list, mark people safe, and report strikes and damage." },
             ].map(({ icon: Icon, t, d }) => (
@@ -224,12 +229,12 @@ export default function Home() {
           <div className="rounded-2xl border border-line bg-panel p-6">
             <ShieldCheck className="size-5 text-bolt" />
             <h3 className="mt-3 font-display text-lg font-semibold">Safe by design</h3>
-            <p className="mt-2 text-sm leading-relaxed text-muted">Hand-checked Kannada, Hindi and Telugu templates are the safety baseline. Claude can personalise the wording, but every AI message is checked for the minutes, the shelter and the keypad options. If anything is missing, the template is sent instead.</p>
+            <p className="mt-2 text-sm leading-relaxed text-muted">Hand-checked Kannada, Hindi and Telugu templates are the safety baseline. The AI (Groq, free) can polish the wording, but every AI message is checked for the minutes, the shelter and the reply buttons. If anything is missing, or the AI is off, the template is sent instead.</p>
           </div>
           <div className="rounded-2xl border border-line bg-panel p-6">
             <Cpu className="size-5 text-bolt" />
-            <h3 className="mt-3 font-display text-lg font-semibold">Costs paise per alert</h3>
-            <p className="mt-2 text-sm leading-relaxed text-muted">Runs on free and open services: OpenStreetMap, Open-Meteo, Telegram and Expo. Voice and SMS cost paise per person per storm. A beacon costs about ₹400 per village.</p>
+            <h3 className="mt-3 font-display text-lg font-semibold">Free to run, free to receive</h3>
+            <p className="mt-2 text-sm leading-relaxed text-muted">Runs entirely on free and open services: OpenStreetMap, Open-Meteo, MET Norway, Telegram, Groq, Expo and a free Postgres database. Nothing is sent by paid SMS or phone call, so nobody pays per alert. A village beacon costs about ₹400.</p>
           </div>
           <div className="rounded-2xl border border-line bg-panel p-6">
             <Building2 className="size-5 text-bolt" />
@@ -243,6 +248,36 @@ export default function Home() {
               <b className="text-text">{n}</b> <span className="text-faint">· {d}</span>
             </span>
           ))}
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-7xl px-5 pb-16 md:px-8">
+        <div className="grid gap-4 md:grid-cols-3">
+          <Link href="/clock" className="group flex gap-4 rounded-2xl border border-line bg-panel p-6 hover:border-bolt/60">
+            <AlarmClock className="size-6 shrink-0 text-bolt" />
+            <div>
+              <div className="font-display text-lg font-semibold">
+                Field safety clock <span className="font-kn text-sm font-normal text-faint">ಹೊಲದ ಗಡಿಯಾರ</span>
+              </div>
+              <p className="mt-1 text-sm leading-relaxed text-muted">Pick your village and see the next 24 hours of lightning risk, with a plain line like &ldquo;be out of the field by 2:30&rdquo;. Useful every day, not only in a storm.</p>
+            </div>
+          </Link>
+          <Link href="/ask" className="group flex gap-4 rounded-2xl border border-line bg-panel p-6 hover:border-bolt/60">
+            <MessageCircleQuestion className="size-6 shrink-0 text-bolt" />
+            <div>
+              <div className="font-display text-lg font-semibold">
+                Ask Minchu <span className="font-kn text-sm font-normal text-faint">ಮಿಂಚುವನ್ನು ಕೇಳಿ</span>
+              </div>
+              <p className="mt-1 text-sm leading-relaxed text-muted">Ask a lightning-safety question in Kannada, Hindi, Telugu or English and hear the answer. Free, and it works from the built-in safety guide even when the AI is off.</p>
+            </div>
+          </Link>
+          <Link href="/data" className="group flex gap-4 rounded-2xl border border-line bg-panel p-6 hover:border-bolt/60">
+            <Database className="size-6 shrink-0 text-bolt" />
+            <div>
+              <div className="font-display text-lg font-semibold">Open storm data</div>
+              <p className="mt-1 text-sm leading-relaxed text-muted">A free dataset of hourly thunderstorm indicators for 20 taluks of Raichur, Yadgir and Koppal, with the charts and the limits explained.</p>
+            </div>
+          </Link>
         </div>
       </section>
 
@@ -265,6 +300,13 @@ export default function Home() {
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-xs text-faint md:px-8">
           <Logo />
+          <nav className="flex gap-4 text-sm text-muted">
+            <Link href="/clock" className="hover:text-text">Safety clock</Link>
+            <Link href="/ask" className="hover:text-text">Ask Minchu</Link>
+            <Link href="/data" className="hover:text-text">Open data</Link>
+            <Link href="/judges" className="hover:text-text">For judges</Link>
+            <Link href="/join" className="hover:text-text">Join</Link>
+          </nav>
           <p>Data: NCRB ADSI 2023 · village and shelter data © OpenStreetMap contributors (ODbL) · weather by Open-Meteo and MET Norway. Rehearsals are always labelled DRILL.</p>
         </div>
       </footer>

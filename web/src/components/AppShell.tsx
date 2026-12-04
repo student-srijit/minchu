@@ -3,20 +3,24 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { ChartColumn, FileText, LayoutDashboard, Phone, QrCode, RadioTower, Settings, Users, Zap, MapPinned } from "lucide-react";
+import { AlarmClock, ChartColumn, ClipboardCheck, Database, FileText, LayoutDashboard, MessageCircleQuestion, Phone, QrCode, RadioTower, Settings, Users, Zap, MapPinned } from "lucide-react";
 import { useConfig } from "@/lib/config";
 import { useEngine } from "@/lib/store";
 import { cx } from "@/lib/format";
 
 const NAV: { href: string; label: string; icon: typeof Phone; demoOnly?: boolean }[] = [
   { href: "/dashboard", label: "Command centre", icon: LayoutDashboard },
-  { href: "/phone", label: "Phone simulator", icon: Phone, demoOnly: true },
+  { href: "/phone", label: "Phone simulator (dev)", icon: Phone, demoOnly: true },
   { href: "/beacon", label: "Village beacons", icon: RadioTower },
   { href: "/villages", label: "Villages", icon: MapPinned },
   { href: "/people", label: "People", icon: Users },
   { href: "/analytics", label: "Analytics", icon: ChartColumn },
   { href: "/reports", label: "Storm reports", icon: FileText },
   { href: "/join", label: "Join (QR)", icon: QrCode },
+  { href: "/clock", label: "Field safety clock", icon: AlarmClock },
+  { href: "/ask", label: "Ask Minchu", icon: MessageCircleQuestion },
+  { href: "/data", label: "Open data", icon: Database },
+  { href: "/judges", label: "For judges", icon: ClipboardCheck },
   { href: "/settings", label: "Integrations", icon: Settings },
 ];
 

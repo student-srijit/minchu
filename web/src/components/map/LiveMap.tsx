@@ -5,7 +5,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { getState, useEngine } from "@/lib/store";
 import { LEVELS, LEVEL_BY_CODE, compass, etaText } from "@/lib/format";
-import type { CellT, GridT, LevelRow, Shelter, StrikeT } from "@/lib/types";
+import type { CellT, GridT, GroundT, LevelRow, Shelter, StrikeT } from "@/lib/types";
 
 export interface LiveMapProps {
   selectedId?: number | null;
@@ -17,6 +17,9 @@ export interface LiveMapProps {
   showVillages?: boolean;
   showStrikes?: boolean;
   showForecast?: boolean;
+  /** citizen reports (people who tapped "I saw lightning"): drawn apart from the model's strikes */
+  showGround?: boolean;
+  ground?: GroundT | null;
   interactive?: boolean;
   className?: string;
 }
@@ -27,6 +30,15 @@ const LEVEL_STYLE: Record<number, { radius: number; fill: string; ring: string }
   2: { radius: 4.6, fill: LEVELS.warning.color, ring: "#3a1606" },
   3: { radius: 5.6, fill: LEVELS.danger.color, ring: "#ffffff" },
 };
+
+const esc = (x: string) => x.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+const PERSON_SVG = (px: number) => `<svg viewBox="0 0 24 24" width="${px}" height="${px}" aria-hidden="true"><circle cx="12" cy="8" r="4.2" fill="#fff"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8z" fill="#fff"/></svg>`;
+const REPORT_STYLE: Record<string, { color: string; word: string }> = {
+  strike: { color: "#338ced", word: "saw or heard lightning" },
+  damage: { color: "#f18a59", word: "reported damage" },
+  injury: { color: "#dc3c3d", word: "reported an injury (position approximate)" },
+};
+const localTime = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false });
 
 function hull(points: [number, number][]): [number, number][] {
   const pts = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -98,6 +110,8 @@ export default function LiveMap({
   showVillages = true,
   showStrikes = true,
   showForecast = true,
+  showGround = true,
+  ground = null,
   interactive = true,
   className,
 }: LiveMapProps) {
@@ -113,6 +127,7 @@ export default function LiveMap({
   const beaconLayer = useRef(new Map<string, L.Marker>());
   const selectLayer = useRef<L.LayerGroup | null>(null);
   const highlightLayer = useRef<L.LayerGroup | null>(null);
+  const groundLayer = useRef<L.LayerGroup | null>(null);
   const strikesRef = useRef<StrikeT[]>([]);
   const firstSeen = useRef(new Map<number, number>());
   const onSelectRef = useRef(onSelect);
@@ -160,6 +175,7 @@ export default function LiveMap({
     villageLayer.current = L.layerGroup().addTo(map);
     selectLayer.current = L.layerGroup().addTo(map);
     highlightLayer.current = L.layerGroup().addTo(map);
+    groundLayer.current = L.layerGroup().addTo(map);
     mapRef.current = map;
     const ro = new ResizeObserver(() => map.invalidateSize());
     ro.observe(divRef.current);
@@ -376,6 +392,44 @@ export default function LiveMap({
       }).addTo(layer);
     }
   }, [highlightIds, villages]);
+
+  // ---------- citizen reports ----------
+  useEffect(() => {
+    const layer = groundLayer.current;
+    const map = mapRef.current;
+    if (!layer || !map) return;
+    layer.clearLayers();
+    if (!showGround || !ground) return;
+    for (const r of ground.reports) {
+      if (r.lat == null || r.lon == null) continue;
+      const st = REPORT_STYLE[r.kind] ?? REPORT_STYLE.strike;
+      const icon = L.divIcon({
+        className: "",
+        iconSize: [18, 18],
+        html: `<div style="width:18px;height:18px;border-radius:50%;background:${st.color};border:2px solid #0a0e13;box-shadow:0 0 0 1.5px #fff,0 2px 8px rgba(0,0,0,.55);display:grid;place-items:center">${PERSON_SVG(11)}</div>`,
+      });
+      L.marker([r.lat, r.lon], { icon, keyboard: false, zIndexOffset: 700 })
+        .bindTooltip(`<div style="font-weight:600">A person ${st.word}</div><div style="color:#8b9bb0">${r.village ? esc(r.village) + " · " : ""}${localTime(r.ts)}</div><div style="margin-top:3px;color:#8b9bb0">Reported by a person, not a sensor</div>`, { className: "mc-tip", direction: "top", offset: [0, -8] })
+        .addTo(layer);
+    }
+    for (const c of ground.clusters) {
+      const ok = c.matches_cell;
+      const ring = ok ? "#0aac23" : "#338ced";
+      const icon = L.divIcon({
+        className: "",
+        iconSize: [30, 30],
+        html: `<div style="position:relative;width:30px;height:30px;border-radius:50%;background:rgba(10,14,19,.85);border:3px solid ${ring};box-shadow:0 0 0 1.5px #fff,0 0 14px ${ring};display:grid;place-items:center;color:#fff;font:700 12px var(--font-ui),sans-serif">${c.count}${ok ? '<span style="position:absolute;right:-5px;top:-7px;background:#0aac23;color:#fff;border-radius:50%;width:14px;height:14px;font-size:10px;line-height:14px;text-align:center">✓</span>' : ""}</div>`,
+      });
+      const where = c.villages.length ? esc(c.villages.slice(0, 3).join(", ")) : "this area";
+      const who = `${c.count} ${c.count === 1 ? "person reports" : "people report"} lightning near ${where}`;
+      const verdict = ok
+        ? `<div style="margin-top:3px;color:#5fdc72;font-weight:600">✓ Confirmed by ${c.count} ${c.count === 1 ? "person" : "people"} near the predicted storm${c.nearest_cell_km != null ? ` (${Math.round(c.nearest_cell_km)} km from the tracked cell)` : ""}</div>`
+        : `<div style="margin-top:3px;color:#8b9bb0">No tracked storm cell nearby${c.nearest_cell_km != null ? ` (nearest ${Math.round(c.nearest_cell_km)} km)` : ""}</div>`;
+      L.marker([c.lat, c.lon], { icon, keyboard: false, zIndexOffset: 800 })
+        .bindTooltip(`<div style="font-weight:600">${who}</div><div style="color:#8b9bb0">${localTime(c.first_ts)}–${localTime(c.last_ts)}</div>${verdict}<div style="margin-top:3px;color:#8b9bb0">Reported by people, not a sensor</div>`, { className: "mc-tip", direction: "top", offset: [0, -12] })
+        .addTo(layer);
+    }
+  }, [ground, showGround]);
 
   // ---------- strike canvas (animated) ----------
   useEffect(() => {

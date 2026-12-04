@@ -12,6 +12,11 @@ import Locked from "@/components/Locked";
 import CodeReveal from "@/components/CodeReveal";
 
 const ROLES = ["farmer", "labourer", "shepherd", "volunteer", "officer"];
+// Alerts are free: Telegram and the Minchu app. There is no paid phone, SMS or WhatsApp delivery.
+const REGISTER_CHANNELS: [string, string][] = [
+  ["telegram", "Telegram"],
+  ["app", "Minchu app"],
+];
 
 type Issued = { name: string; token: string };
 
@@ -23,7 +28,7 @@ export default function PeoplePage() {
   const [total, setTotal] = useState(0);
   const [realOnly, setRealOnly] = useState(true);
   const [q, setQ] = useState("");
-  const [form, setForm] = useState({ name: "", name_kn: "", phone: "", village_id: null as number | null, language: "kn", role: "farmer", channels: ["voice", "sms"], keypad_phone: true, notes: "" });
+  const [form, setForm] = useState({ name: "", name_kn: "", phone: "", village_id: null as number | null, language: "kn", role: "farmer", channels: ["telegram", "app"], keypad_phone: false, notes: "" });
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [rejected, setRejected] = useState(false); // the operator token was sent and refused
@@ -104,7 +109,7 @@ export default function PeoplePage() {
             </label>
           </div>
           <label className="block space-y-1">
-            <span className="text-xs text-muted">Mobile number (keypad phones work)</span>
+            <span className="text-xs text-muted">Mobile number (optional, for the volunteer&apos;s records; nothing is sent to it)</span>
             <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} inputMode="tel" className="h-10 w-full rounded-lg border border-line-2 bg-panel-2 px-2.5 font-mono outline-none focus:border-bolt" placeholder="+91 98xxx xxxxx" />
           </label>
           <div className="space-y-1">
@@ -134,9 +139,9 @@ export default function PeoplePage() {
             </label>
           </div>
           <div className="space-y-1.5">
-            <span className="text-xs text-muted">Reach them by</span>
+            <span className="text-xs text-muted">Alert them by (free)</span>
             <div className="flex flex-wrap gap-1.5">
-              {Object.entries(CHANNEL_LABEL).map(([k, label]) => (
+              {REGISTER_CHANNELS.map(([k, label]) => (
                 <button type="button" key={k} onClick={() => toggleChannel(k)} className={cx("inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs", form.channels.includes(k) ? "border-bolt bg-bolt/10 text-bolt" : "border-line-2 text-muted")}>
                   {form.channels.includes(k) && <Check className="size-3" />} {label}
                 </button>
@@ -144,7 +149,7 @@ export default function PeoplePage() {
             </div>
           </div>
           <label className="flex items-center gap-2 text-xs text-muted">
-            <input type="checkbox" checked={form.keypad_phone} onChange={(e) => setForm({ ...form, keypad_phone: e.target.checked })} className="accent-[#ffd23f]" /> Keypad (feature) phone
+            <input type="checkbox" checked={form.keypad_phone} onChange={(e) => setForm({ ...form, keypad_phone: e.target.checked })} className="accent-[#ffd23f]" /> No smartphone: covered by the village siren and a volunteer check-on
           </label>
           <Button type="submit" variant="primary" className="w-full" disabled={saving}>
             {saving ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />} Register
@@ -211,7 +216,7 @@ export default function PeoplePage() {
                           {CHANNEL_LABEL[c] ?? c}
                         </Pill>
                       ))}
-                      {p.keypad_phone && <Pill>keypad</Pill>}
+                      {p.keypad_phone && <Pill>no smartphone</Pill>}
                     </div>
                   </td>
                 </tr>

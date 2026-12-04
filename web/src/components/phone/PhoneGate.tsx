@@ -16,7 +16,7 @@ export default function PhoneGate() {
     return (
       <div className="mx-auto max-w-lg rounded-2xl border border-line bg-panel p-6">
         <Empty icon={<Phone className="size-6" />} title="The phone simulator is a development tool">
-          It plays the part of a villager&apos;s phone using seeded demo people. This is a live deployment, so there are none and nothing here is simulated. Real people are reached by voice calls, SMS, Telegram and the Android app.
+          It plays the part of a villager&apos;s phone using seeded demo people. This is a live deployment, so there are none and nothing here is simulated. Real people are alerted on Telegram (with a Kannada voice note) and in the Android app, and covered by village siren beacons and volunteer check-ons.
         </Empty>
         <div className="mt-2 flex justify-center gap-4 text-sm">
           <Link href="/join" className="font-semibold text-bolt hover:underline">Register for alerts</Link>

@@ -8,9 +8,11 @@ import { useEngine } from "@/lib/store";
 import { cx, LEVELS } from "@/lib/format";
 import type { Shelter, VillageDetail } from "@/lib/types";
 import { useIsAdmin } from "@/lib/config";
+import { useGround } from "@/lib/ground";
 import Controls, { DrillBanner, SimClock, useConfig } from "./Controls";
 import { AtRiskList, BriefCard, CheckonList, EventFeed, KpiPanel, WeatherStrip } from "./Panels";
 import VillageDrawer from "./VillageDrawer";
+import { GroundCard, GroundChip } from "./GroundPanel";
 import { ConnectionDot, Logo } from "@/components/AppShell";
 
 type Tab = "feed" | "risk" | "checkon";
@@ -20,7 +22,8 @@ export default function Dashboard() {
   const [selected, setSelected] = useState<number | null>(null);
   const [shelter, setShelter] = useState<Shelter | null>(null);
   const [tab, setTab] = useState<Tab>("feed");
-  const [layers, setLayers] = useState({ grid: true, forecast: true, strikes: true, villages: true });
+  const [layers, setLayers] = useState({ grid: true, forecast: true, strikes: true, ground: true, villages: true });
+  const ground = useGround(layers.ground);
   const [showLayers, setShowLayers] = useState(false);
   const scenarioId = useEngine((s) => s.snapshot?.scenario?.id ?? null);
   const scenarioName = useEngine((s) => s.snapshot?.scenario?.name ?? null);
@@ -88,6 +91,7 @@ export default function Dashboard() {
         {/* left column */}
         <aside className="hidden w-[330px] shrink-0 flex-col gap-3 overflow-y-auto border-r border-line bg-bg p-3 lg:flex">
           <KpiPanel />
+          <GroundCard ground={ground} />
           <BriefCard />
         </aside>
 
@@ -103,23 +107,27 @@ export default function Dashboard() {
             showGrid={layers.grid}
             showForecast={layers.forecast}
             showStrikes={layers.strikes}
+            showGround={layers.ground}
+            ground={ground.data}
             showVillages={layers.villages}
           />
           <div className="pointer-events-none absolute inset-x-3 top-3 z-[500] flex items-start justify-between gap-3">
             <div className="pointer-events-auto max-w-[70%]">
               <WeatherStrip />
+              {layers.ground && <GroundChip ground={ground} />}
             </div>
             <div className="pointer-events-auto relative">
               <button onClick={() => setShowLayers((v) => !v)} className="flex items-center gap-1.5 rounded-lg border border-line bg-panel/90 px-2.5 py-1.5 text-xs font-medium backdrop-blur hover:bg-panel-3">
                 <Layers className="size-3.5" /> Layers
               </button>
               {showLayers && (
-                <div className="absolute right-0 mt-1.5 w-48 space-y-1.5 rounded-lg border border-line bg-panel p-2.5 text-xs shadow-xl">
+                <div className="absolute right-0 mt-1.5 w-56 space-y-1.5 rounded-lg border border-line bg-panel p-2.5 text-xs shadow-xl">
                   {(
                     [
                       ["grid", "Lightning risk heat"],
                       ["forecast", "60-min threat cones"],
-                      ["strikes", "Lightning strikes"],
+                      ["strikes", "Lightning strikes (model)"],
+                      ["ground", "Citizen reports"],
                       ["villages", "Villages"],
                     ] as const
                   ).map(([k, label]) => (
@@ -144,8 +152,18 @@ export default function Dashboard() {
                 </span>
               ))}
               <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block size-1.5 rounded-full bg-bolt" /> Strike
+                <span className="inline-block size-1.5 rounded-full bg-bolt" /> Strike (model)
               </span>
+              {layers.ground && (
+                <>
+                  <span className="inline-flex items-center gap-1.5" title="Reported by a person, not a sensor">
+                    <span className="inline-block size-2.5 rounded-full border border-white bg-[#338ced]" /> Person report
+                  </span>
+                  <span className="inline-flex items-center gap-1.5" title="Several people near a tracked storm">
+                    <span className="inline-block size-2.5 rounded-full border-2 border-good" /> Confirmed
+                  </span>
+                </>
+              )}
               <span className="inline-flex items-center gap-1.5">
                 <span className="inline-block size-2 rotate-45 bg-faint" /> Beacon
               </span>

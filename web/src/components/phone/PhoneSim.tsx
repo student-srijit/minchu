@@ -265,7 +265,7 @@ export default function PhoneSim() {
               <span className={cx("size-1.5 rounded-full", connected ? "bg-good" : "bg-faint")} /> {connected ? "On the network" : "Connecting…"}
             </span>
             <Button size="sm" variant="ghost" onClick={sendTest} disabled={sending || !personId}>
-              {sending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />} Test call
+              {sending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />} Test alert
             </Button>
           </div>
         </div>
@@ -273,7 +273,7 @@ export default function PhoneSim() {
           <div className="mb-1 flex items-center gap-1.5 font-semibold text-text">
             <Smartphone className="size-3.5 text-bolt" /> Open on a real phone
           </div>
-          Open <code className="rounded bg-panel-3 px-1 font-mono text-[11px]">/phone?person={personId ?? "ID"}</code> on any phone on the same Wi-Fi. When the storm reaches this person&apos;s village, the phone rings with the Kannada warning. With Twilio configured, the demo person&apos;s real SIM rings instead.
+          Open <code className="rounded bg-panel-3 px-1 font-mono text-[11px]">/phone?person={personId ?? "ID"}</code> on any phone on the same Wi-Fi. When the storm reaches this person&apos;s village, the phone rings with the Kannada warning. This is a development tool: in production, people are alerted on Telegram and in the Minchu app, not by phone call.
         </div>
       </div>
 

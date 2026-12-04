@@ -17,10 +17,10 @@ from typing import Any
 
 from sqlalchemy import select, update
 
-from . import ai, messages, tts
+from . import ai, ground, messages, tts
 from .channels import push, twilio
 from .channels.mqtt import BeaconMqtt
-from .config import settings
+from .config import normalize_phone, settings
 from .db import Alert, Beacon, Delivery, EventLog, FieldReport, Person, Storm, Village, session_scope
 from .geo import compass8, haversine_km
 from .nowcast import LEVEL_RANK, Nowcaster, VillageThreat
@@ -97,7 +97,6 @@ class Core:
         self._last_step: datetime | None = None
         self._live_refresh_task: asyncio.Task | None = None
         self._live_next: float = 0.0
-        self._ai_cache: dict[tuple, tuple[str, str]] = {}
         self.started_wall = time.time()
         self.demo_person_id: int | None = None
         self.demo_volunteer_id: int | None = None
@@ -243,6 +242,7 @@ class Core:
         await self.process_threats(threats, now)
         await self.process_schedule(now)
         await self.process_virtual_timeouts(now)
+        await ground.maybe_announce(self)  # citizen lightning reports -> dashboard feed (throttled inside)
 
         if self.mode == "sim" and self.sim.running and self.sim.finished(now, settings.all_clear_minutes):
             name = self.sim.scenario.name if self.sim.scenario else ""
@@ -443,23 +443,6 @@ class Core:
             out[lang] = messages.render(level, lang, eta=eta, shelter=v.get("shelter"), village=name)
         return out
 
-    async def _ai_texts(self, vid: int, level: str, eta: float | None, texts: dict[str, messages.AlertText], langs: set[str]) -> dict[str, tuple[str, str]]:
-        """Claude-personalised text for the given languages (cached per bucket)."""
-        out: dict[str, tuple[str, str]] = {}
-        if not (ai.available() and settings.ai_messages) or level not in {"warning", "danger"}:
-            return out
-        v = self.villages[vid]
-        for lang in langs:
-            key = (vid, level, messages.round_eta(eta), lang)
-            if key in self._ai_cache:
-                out[lang] = self._ai_cache[key]
-                continue
-            res = await ai.personalise_alert(level=level, lang=lang, village=v, eta=eta, reference_text=texts[lang].text, reference_en=texts["en"].text)
-            if res:
-                self._ai_cache[key] = res
-                out[lang] = res
-        return out
-
     async def fan_out(self, vid: int, alert_id: int | None, level: str, eta: float | None, roles: set[str] | None = None, only_alerted: bool = False) -> int:
         """Create deliveries for everyone registered in the village. Returns people count."""
         if alert_id is None:
@@ -475,27 +458,31 @@ class Core:
             if only_alerted:
                 alerted = {pid for (aid, pid) in self.outcomes if aid == alert_id}
                 people = [p for p in people if p.id in alerted]
-            real_langs = {p.language for p in people if not p.is_synthetic}
-        ai_texts = await self._ai_texts(vid, level, eta, texts, real_langs) if real_langs else {}
         drill = self.mode == "sim"  # simulated storm: every message to a real person is labelled as a drill
 
         with session_scope() as s:
             a = s.get(Alert, alert_id)
             if a and kind == "alert":
-                kn = ai_texts.get("kn")
-                a.message_kn = kn[0] if kn else texts["kn"].text
-                a.message_en = (kn[1] if kn else None) or texts["en"].text
+                a.message_kn, a.message_en = texts["kn"].text, texts["en"].text
                 if drill:
                     a.message_kn = messages.drill_text(a.message_kn, "kn")
                     a.message_en = messages.drill_text(a.message_en, "en")
-                a.ai_generated = bool(ai_texts)
+                a.ai_generated = False  # alerts are always the fixed templates
             rows: list[Delivery] = []
+            unreachable: list[int] = []
             for p in people:
                 lang = p.language if p.language in texts else "kn"
-                text = ai_texts[lang][0] if lang in ai_texts else texts[lang].text
+                text = texts[lang].text
                 if drill:
                     text = messages.drill_text(text, lang)
-                for channel, provider in self._routes(p, kind):
+                routes = self._routes(p, kind)
+                if not routes and kind == "alert":
+                    # No free channel reaches this person (a phone number alone cannot be called: no paid telephony).
+                    # Say so honestly and put them straight on the volunteer's check-on list.
+                    s.add(Delivery(alert_id=alert_id, person_id=p.id, village_id=vid, kind=kind, channel="none", provider="none", status="failed",
+                                   language=lang, text=text, error="no free channel: register on Telegram or the app", escalated=True, created_at=now, updated_at=now))
+                    unreachable.append(p.id)
+                for channel, provider in routes:
                     d = Delivery(
                         alert_id=alert_id,
                         person_id=p.id,
@@ -514,6 +501,11 @@ class Core:
             s.flush()
             created = [(d.id, d.person_id, d.provider, d.channel) for d in rows]
             synthetic_flags = {p.id: (p.is_synthetic, p.keypad_phone, p.role) for p in people}
+        for pid in unreachable:
+            self.outcomes[(alert_id, pid)] = PersonOutcome(status="failed", escalated=True, sent_at=now, village_id=vid)
+        if unreachable:
+            v = self.villages[vid]
+            await self.emit("escalation", f"{len(unreachable)} registered person(s) in {v['name']} have no Telegram or app channel and cannot be alerted: volunteer check-on", "medium", vid, {"people": len(unreachable)}, persist=False)
 
         for did, pid, provider, channel in created:
             if kind == "alert":
@@ -528,33 +520,42 @@ class Core:
                 self.queue.put_nowait(did)
         return len(people)
 
+    def _twilio_ok(self, p: Person) -> bool:
+        """May this person get a Twilio call? Only with Twilio configured AND the number an approved demo number
+        (twilio._post enforces the same rule again at the API call, so this is a courtesy, not the safeguard)."""
+        return settings.twilio_enabled and bool(p.phone) and not p.phone.startswith("SIM-") and twilio.is_approved(p.phone)
+
+    def _abs(self, path: str | None) -> str | None:
+        """An absolute URL for a path the engine serves (Twilio needs one to <Play> the voice)."""
+        if not path:
+            return None
+        return f"{settings.public_base_url}{path}" if settings.public_base_url else None
+
     def _routes(self, p: Person, kind: str) -> list[tuple[str, str]]:
-        """Which channel/provider pairs to use for this person."""
-        chans = p.channel_list or ["voice"]
+        """Which channel/provider pairs to use for this person. Only free channels exist: Telegram and the app
+        (websocket + Expo push). A phone number alone cannot be reached (that would need paid telephony), so such a
+        person gets no route and is handled by the caller (failed delivery, volunteer check-on)."""
         if p.is_synthetic:
+            chans = p.channel_list or ["voice"]
             primary = "app" if p.role == "volunteer" else ("voice" if "voice" in chans else chans[0])
             if kind == "all_clear":
                 primary = "sms" if "sms" in chans else primary
             return [(primary, "sim")]
         routes: list[tuple[str, str]] = []
-        has_phone = bool(p.phone) and not p.phone.startswith("SIM-")
-        for c in chans:
+        for c in p.channel_list:
             if c == "voice":
                 if kind == "watch":
-                    continue
-                routes.append(("voice", "twilio" if has_phone and settings.twilio_enabled else "virtual"))
-            elif c == "sms" and has_phone and settings.twilio_enabled:
-                routes.append(("sms", "twilio"))
-            elif c == "whatsapp" and has_phone and settings.whatsapp_enabled:
-                routes.append(("whatsapp", "twilio"))
+                    continue  # a watch is never worth a phone call
+                if self._twilio_ok(p):
+                    routes.append(("voice", "twilio"))  # the optional Twilio trial, approved demo numbers only
+                elif p.is_demo:
+                    routes.append(("voice", "virtual"))  # the in-browser phone simulator (development / seeded demo person)
             elif c == "telegram" and p.telegram_chat_id and self.telegram is not None:
                 routes.append(("telegram", "telegram"))
             elif c == "app":
                 routes.append(("app", "app"))
         if p.telegram_chat_id and self.telegram is not None and ("telegram", "telegram") not in routes:
             routes.append(("telegram", "telegram"))
-        if not routes:
-            routes.append(("voice", "virtual") if kind != "watch" else ("app", "app"))
         return routes
 
     # ------------------------------------------------------------------ synthetic villagers
@@ -782,11 +783,6 @@ class Core:
             finally:
                 self.queue.task_done()
 
-    def _abs(self, path: str | None) -> str | None:
-        if not path:
-            return None
-        return f"{settings.public_base_url}{path}" if settings.public_base_url else None
-
     async def dispatch(self, did: int) -> None:
         with session_scope() as s:
             d = s.get(Delivery, did)
@@ -803,7 +799,7 @@ class Core:
             }
         v = self.villages.get(info["village_id"], {})
         audio_path, audio_url = None, None
-        if info["channel"] in {"voice", "telegram", "app", "whatsapp"}:
+        if info["channel"] in {"voice", "telegram", "app"}:
             audio_url, _ = await tts.synthesize(info["text"], info["lang"])
             if audio_url:
                 audio_path = settings.audio_dir / audio_url.rsplit("/", 1)[-1]
@@ -826,23 +822,22 @@ class Core:
             await self.hub.publish("phones", {"type": "ringing", "delivery_id": did, "person_id": info["person_id"]})
         elif prov == "twilio" and chan == "voice":
             base = settings.public_base_url
-            if base:
-                sid = await twilio.create_call(info["phone"], url=f"{base}/twilio/voice/{did}", status_callback=f"{base}/twilio/status/{did}")
-            else:
-                twiml = twilio.alert_twiml(info["text"], info["lang"], None, None, None)
-                sid = await twilio.create_call(info["phone"], twiml=twiml)
+            try:
+                if base:
+                    sid = await twilio.create_call(info["phone"], url=f"{base}/twilio/voice/{did}", status_callback=f"{base}/twilio/status/{did}")
+                else:  # no public URL for Twilio to call back: speak the message once, no keypad
+                    sid = await twilio.create_call(info["phone"], twiml=twilio.alert_twiml(info["text"], info["lang"], None, None, None))
+            except twilio.NotApprovedNumber:
+                with session_scope() as s:
+                    d = s.get(Delivery, did)
+                    if d:
+                        d.escalated = True
+                self.update_delivery(did, "failed", error="not an approved demo number")
+                return
             self.update_delivery(did, "ringing", external_id=sid)
-            await self.emit("call", f"📞 Calling {info['name']} ({v.get('name')}) via Twilio", "info", info["village_id"], persist=False)
-        elif prov == "twilio" and chan == "sms":
-            body = messages.sms_text(info["level"], info["lang"], info["text"], v.get("name_kn") if info["lang"] == "kn" else v.get("name", ""))
-            sid = await twilio.send_sms(info["phone"], body)
-            self.update_delivery(did, "delivered", external_id=sid)
-        elif prov == "twilio" and chan == "whatsapp":
-            body = messages.sms_text(info["level"], info["lang"], info["text"], v.get("name", ""))
-            sid = await twilio.send_whatsapp(info["phone"], body, media_url=self._abs(audio_url))
-            self.update_delivery(did, "delivered", external_id=sid)
+            await self.emit("call", f"📞 Demo call to {info['name']} ({v.get('name')}) via the Twilio trial", "info", info["village_id"], persist=False)
         elif prov == "telegram" and self.telegram is not None and info["chat"]:
-            body = messages.sms_text(info["level"], info["lang"], info["text"], v.get("name_kn") if info["lang"] == "kn" else v.get("name", ""))
+            body = messages.chat_text(info["level"], info["lang"], info["text"], v.get("name_kn") if info["lang"] == "kn" else v.get("name", ""))
             mid = await self.telegram.send_alert(info["chat"], body, info["lang"], did, audio_path, with_buttons=info["kind"] == "alert")
             self.update_delivery(did, "delivered", external_id=mid)
         elif prov == "app":
@@ -850,11 +845,22 @@ class Core:
                 "type": "app_alert", "delivery_id": did, "alert_id": info["alert_id"], "kind": info["kind"], "level": info["level"],
                 "text": info["text"], "lang": info["lang"], "audio_url": audio_url, "village_id": info["village_id"],
             }
+            live = self.hub.has_topic(f"app:{info['person_id']}")  # the app is open and connected right now
             await self.hub.publish(f"app:{info['person_id']}", payload)
+            pushed = 0
             if info["push"]:
                 title = {"watch": "🟠 Lightning watch", "warning": "⚡ Lightning warning", "danger": "🔴 Lightning DANGER", "all_clear": "🟢 All clear"}.get(info["level"], "Minchu")
-                await push.send_push([info["push"]], f"{title} · {v.get('name')}", info["text"][:180], payload)
-            self.update_delivery(did, "delivered")
+                pushed = await push.send_push([info["push"]], f"{title} · {v.get('name')}", info["text"][:180], payload)
+            if live or pushed:
+                self.update_delivery(did, "delivered")
+            else:
+                # Registered for the app but it is not installed, not connected and has no push address: nobody received this.
+                # Say so, and send them to the top of the volunteer's check-on list instead of pretending they were told.
+                with session_scope() as s:
+                    d = s.get(Delivery, did)
+                    if d:
+                        d.escalated = True
+                self.update_delivery(did, "failed", error="app not installed or not connected: ask them to register on Telegram or open the app")
         else:
             self.update_delivery(did, "failed", error=f"no route for {prov}/{chan}")
 
@@ -866,11 +872,31 @@ class Core:
                 await self.no_answer(did)
                 await self.hub.publish("phones", {"type": "missed", "delivery_id": did})
 
-    # ------------------------------------------------------------------ Twilio webhooks
+    def village_context(self, vid: int) -> dict | None:
+        """What the warning system knows about a village right now (trusted input for Ask Minchu)."""
+        v = self.villages.get(vid)
+        if not v:
+            return None
+        st = self.vstate.get(vid)
+        return {
+            "village": v["name"],
+            "level": st.current if st else "clear",
+            "eta_min": st.eta if st else None,
+            "shelter": v.get("shelter"),
+            "drill": self.mode == "sim",  # a simulated storm: answers are labelled as a drill
+        }
+
+    # ------------------------------------------------------------------ Twilio webhooks (optional demo call)
+    def _is_twilio_delivery(self, did: int) -> bool:
+        """Webhooks may only act on deliveries that really are Twilio calls (a signed request cannot touch any other)."""
+        with session_scope() as s:
+            d = s.get(Delivery, did)
+            return bool(d and d.provider == "twilio")
+
     def twiml_for(self, did: int, repeat: bool = False) -> str:
         with session_scope() as s:
             d = s.get(Delivery, did)
-            if d is None:
+            if d is None or d.provider != "twilio":
                 return twilio.say_twiml("Minchu.", "en")
             text, lang, audio, kind = d.text, d.language, d.audio_url, d.kind
         if kind != "alert":
@@ -882,6 +908,8 @@ class Core:
         return twilio.alert_twiml(text, lang, self._abs(audio), f"{base}/twilio/gather/{did}", f"{base}/twilio/voice/{did}?repeat=1")
 
     async def twilio_gather(self, did: int, digits: str) -> str:
+        if not self._is_twilio_delivery(did):
+            return twilio.say_twiml("Minchu.", "en")
         with session_scope() as s:
             d = s.get(Delivery, did)
             lang = d.language if d else "en"
@@ -894,6 +922,8 @@ class Core:
         return twilio.say_twiml(reply, lang, self._abs(audio))
 
     async def twilio_status(self, did: int, call_status: str) -> None:
+        if not self._is_twilio_delivery(did):
+            return
         mapping = {"queued": "queued", "initiated": "ringing", "ringing": "ringing", "in-progress": "answered", "answered": "answered"}
         if call_status in mapping:
             self.update_delivery(did, mapping[call_status])
@@ -907,24 +937,34 @@ class Core:
                 await self.no_answer(did)
 
     async def sms_inbound(self, from_number: str, body: str) -> str | None:
-        digit = "1" if body.strip().lower() in {"1", "safe", "ok", "ಸುರಕ್ಷಿತ"} else ("2" if body.strip().lower() in {"2", "help", "ಸಹಾಯ"} else "")
+        """An SMS reply '1' / '2' from an approved demo number to the Twilio number."""
+        if not twilio.is_approved(from_number):
+            return None
+        word = body.strip().lower()
+        digit = "1" if word in {"1", "safe", "ok", "ಸುರಕ್ಷಿತ"} else ("2" if word in {"2", "help", "ಸಹಾಯ"} else "")
         num = from_number.replace("whatsapp:", "")
         with session_scope() as s:
-            p = s.scalar(select(Person).where(Person.phone == num))
-            if p is None:
-                return None
-            d = s.scalar(select(Delivery).where(Delivery.person_id == p.id, Delivery.kind == "alert").order_by(Delivery.id.desc()))
+            # the newest Twilio alert sent to this number (the same number may be registered twice: Telegram and the app)
+            d = s.scalar(
+                select(Delivery)
+                .join(Person, Person.id == Delivery.person_id)
+                .where(Person.phone == num, Delivery.kind == "alert", Delivery.provider == "twilio")
+                .order_by(Delivery.id.desc())
+            )
             did = d.id if d else None
         if did is None or not digit:
             return None
         return await self.respond(did, digit, via="sms")
 
     def inbound_call_status(self, from_number: str) -> tuple[str, str]:
-        """Missed-call / helpline: tell a registered caller their village status."""
+        """A call to the Twilio number. Only an approved demo number hears village status; anyone else hears a
+        fixed polite line and no data."""
+        if not twilio.is_approved(from_number):
+            return ("This is the Minchu demo line. Minchu sends free lightning alerts on Telegram and in the Minchu app.", "en")
         with session_scope() as s:
-            p = s.scalar(select(Person).where(Person.phone == from_number))
+            p = s.scalar(select(Person).where(Person.phone == normalize_phone(from_number)).order_by(Person.id.desc()))
             if p is None:
-                return ("Welcome to Minchu lightning alerts. Ask your village volunteer to register your number.", "en")
+                return ("Welcome to Minchu lightning alerts. Register your number in the Minchu app or on Telegram.", "en")
             vid, lang = p.village_id, p.language
         st = self.vstate.get(vid)
         if not st or st.current == "clear":
@@ -963,11 +1003,19 @@ class Core:
         asyncio.create_task(self.emit("register", f"📲 {name} registered via Telegram · {v['name']} ({v['taluk']})", "info", vid))
         return {"village": f"{v['name']} {('(' + v['name_kn'] + ')') if v.get('name_kn') else ''}", "shelter": messages.shelter_phrase(v.get("shelter"), lang)}
 
+    def telegram_person(self, chat_id: str) -> dict | None:
+        """The registered person behind a Telegram chat (village + language), or None."""
+        with session_scope() as s:
+            p = s.scalar(select(Person).where(Person.telegram_chat_id == chat_id))
+            return None if p is None else {"id": p.id, "village_id": p.village_id, "language": p.language}
+
     def telegram_set_phone(self, chat_id: str, phone: str) -> None:
         with session_scope() as s:
             p = s.scalar(select(Person).where(Person.telegram_chat_id == chat_id))
             if p:
                 p.phone = phone if phone.startswith("+") else f"+{phone}"
+                if twilio.is_approved(p.phone) and "voice" not in p.channel_list:
+                    p.channels = ",".join(p.channel_list + ["voice"])  # an approved demo number: the Twilio demo call
 
     def telegram_unsubscribe(self, chat_id: str) -> None:
         with session_scope() as s:

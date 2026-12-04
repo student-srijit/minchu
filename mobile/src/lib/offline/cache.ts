@@ -3,10 +3,26 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 const PREFIX = "minchu.cache.v1:";
 const OUTBOX = "minchu.outbox.v1";
 
+/**
+ * Answers that are about one person (their record, their check-on list, their reports) are saved
+ * per account, so switching accounts on a shared phone never shows one person's data to another.
+ * Village information is public and shared.
+ */
+const PERSONAL = /^\/api\/(people|checkon|reports|auth)/;
+
+let owner: number | null = null;
+
+/** The account whose saved answers are in use (set when the active account changes). */
+export function setCacheOwner(personId: number | null) {
+  owner = personId;
+}
+
+const slot = (key: string) => (PERSONAL.test(key) ? `u${owner ?? "anon"}:${key}` : key);
+
 /** Remember the last good response of a GET so screens still work offline. */
 export async function cachePut(key: string, value: unknown) {
   try {
-    await AsyncStorage.setItem(PREFIX + key, JSON.stringify({ at: Date.now(), value }));
+    await AsyncStorage.setItem(PREFIX + slot(key), JSON.stringify({ at: Date.now(), value }));
   } catch {
     /* storage full or unavailable: caching is best effort */
   }
@@ -14,7 +30,7 @@ export async function cachePut(key: string, value: unknown) {
 
 export async function cacheGet<T>(key: string): Promise<{ at: number; value: T } | null> {
   try {
-    const raw = await AsyncStorage.getItem(PREFIX + key);
+    const raw = await AsyncStorage.getItem(PREFIX + slot(key));
     return raw ? (JSON.parse(raw) as { at: number; value: T }) : null;
   } catch {
     return null;
@@ -29,6 +45,8 @@ export interface QueuedReq {
   path: string;
   body: unknown;
   at: number;
+  /** the account that created it: it is sent with THAT account's sign-in code, never another's */
+  owner: number | null;
 }
 
 let mem: QueuedReq[] | null = null;
@@ -39,7 +57,7 @@ async function load(): Promise<QueuedReq[]> {
   if (mem) return mem;
   try {
     const raw = await AsyncStorage.getItem(OUTBOX);
-    mem = raw ? (JSON.parse(raw) as QueuedReq[]) : [];
+    mem = raw ? (JSON.parse(raw) as QueuedReq[]).map((q) => ({ ...q, owner: q.owner ?? null })) : [];
   } catch {
     mem = [];
   }
@@ -81,15 +99,46 @@ export const outboxRemove = (id: string) =>
     return list.length;
   });
 
-/** On sign-out: drop the saved actions and the saved answers that belong to the person who was signed in. */
-export const clearPersonalData = () =>
+/** App 1.2 had one account and its saved actions carried no owner: they belong to that account. */
+export const adoptOrphanedOutbox = (personId: number) =>
   exclusive(async () => {
-    mem = [];
+    const list = await load();
+    let n = 0;
+    for (const q of list) {
+      if (q.owner == null) {
+        q.owner = personId;
+        n++;
+      }
+    }
+    if (n) await save();
+    return n;
+  });
+
+/**
+ * Forget what belongs to one account: its saved actions and its saved answers (used by "Remove from this
+ * phone"). With no argument, forget every account's (used by "Sign out everywhere").
+ */
+export const clearPersonalData = (personId?: number) =>
+  exclusive(async () => {
+    const list = await load();
+    mem = personId === undefined ? [] : list.filter((q) => q.owner !== personId);
     await save();
     try {
       const keys = await AsyncStorage.getAllKeys();
-      const mine = keys.filter((k) => /^minchu\.cache\.v1:\/api\/(people|checkon|reports|auth)/.test(k));
+      const mine = keys.filter((k) => (personId === undefined ? k.startsWith(PREFIX + "u") : k.startsWith(`${PREFIX}u${personId}:`)));
       if (mine.length) await AsyncStorage.multiRemove(mine);
+    } catch {
+      /* best effort */
+    }
+  });
+
+/** 1.2 saved personal answers under shared keys; nobody can tell whose they are, so they go. */
+export const purgeLegacyPersonalCache = () =>
+  exclusive(async () => {
+    try {
+      const keys = await AsyncStorage.getAllKeys();
+      const old = keys.filter((k) => k.startsWith(PREFIX) && PERSONAL.test(k.slice(PREFIX.length)));
+      if (old.length) await AsyncStorage.multiRemove(old);
     } catch {
       /* best effort */
     }

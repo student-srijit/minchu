@@ -11,7 +11,7 @@ import { useApp } from "@/lib/store";
 import { C, R } from "@/lib/theme";
 
 export default function Settings() {
-  const { settings, update, reset, village } = useApp();
+  const { settings, update, village, accounts } = useApp();
   const net = useNet();
   const [advanced, setAdvanced] = useState(false);
   const [url, setUrl] = useState(settings.engineUrl);
@@ -119,7 +119,7 @@ export default function Settings() {
       </Card>
 
       <Card style={{ gap: 10 }}>
-        <Kicker>This phone</Kicker>
+        <Kicker>Account · ಖಾತೆ</Kicker>
         <T>
           {settings.mode === "mitra" ? "Minchu Mitra (volunteer)" : "Farmer"} · {settings.personName || "-"}
         </T>
@@ -128,14 +128,10 @@ export default function Settings() {
         </T>
         <Btn variant="ghost" title="Lightning safety guide" icon={<Icon name="shield" size={16} color={C.good} />} onPress={() => router.push("/guide")} />
         <Btn variant="ghost" title="Test alert notification" icon={<Icon name="zap" size={16} color={C.bolt} />} onPress={() => notifyNow("⚡ Test · ಪರೀಕ್ಷೆ", "Minchu notifications are working on this phone.")} />
-        <Btn
-          variant="danger"
-          title="Sign out · switch mode"
-          onPress={async () => {
-            await reset();
-            router.replace("/onboarding");
-          }}
-        />
+        <Btn variant="primary" title="Switch account · ಖಾತೆ ಬದಲಿಸಿ" onPress={() => router.push("/accounts")} />
+        <T size={12} color={C.faint}>
+          {accounts.length > 1 ? `${accounts.length} accounts are saved on this phone. Switching needs no code and works offline.` : "Add a second account (a farmer and a volunteer, or a family member) and switch between them without typing a code."}
+        </T>
       </Card>
 
       {settings.token ? (
@@ -164,10 +160,10 @@ export default function Settings() {
       <Card style={{ gap: 8 }}>
         <Kicker>About</Kicker>
         <T size={13} color={C.muted}>
-          Minchu (ಮಿಂಚು, “lightning”) is a last-mile lightning early-warning system for rural Karnataka: storm nowcasting, Kannada voice calls to any phone, press-1-if-safe confirmations, volunteer check-ons and village beacons.
+          Minchu (ಮಿಂಚು, “lightning”) is a last-mile lightning early-warning system for rural Karnataka: storm nowcasting, Kannada voice alerts, one-tap safe confirmations, volunteer check-ons and village beacons.
         </T>
         <T size={12} color={C.faint}>
-          Version {Constants.expoConfig?.version ?? "1.2.0"} · Village data © OpenStreetMap contributors
+          Version {Constants.expoConfig?.version ?? "1.3.0"} · Village data © OpenStreetMap contributors
         </T>
         {hasEngine() && settings.engineUrl.includes(":8000") ? (
           <Btn variant="ghost" size="sm" title="Open web command centre" onPress={() => Linking.openURL(settings.engineUrl.replace(":8000", ":3000") + "/dashboard")} />
