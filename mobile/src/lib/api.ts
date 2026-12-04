@@ -86,7 +86,15 @@ export interface RespondResult {
 }
 
 /** Actions that are saved on the phone and sent later when there is no network. */
-const QUEUEABLE = [/^\/api\/deliveries\/-?\d+\/respond$/, /^\/api\/reports$/, /^\/api\/checkon\/mark$/, /^\/api\/push\/register$/];
+const QUEUEABLE = [
+  /^\/api\/deliveries\/-?\d+\/respond$/,
+  /^\/api\/reports$/,
+  /^\/api\/checkon\/mark$/,
+  /^\/api\/push\/register$/,
+  /^\/api\/me\/safety(\/family)?$/, // 'is my family safe' must not be lost to a dead signal in a storm
+  /^\/api\/(dependants|people)\/\d+\/verify$/,
+  /^\/api\/field-notes$/,
+];
 /** Responses that are not worth remembering. */
 const NO_CACHE = [/^\/api\/health/, /^\/api\/villages\/search/, /^\/api\/ground/];
 
@@ -185,6 +193,7 @@ export const api = {
   /** `timeoutMs` is for slow calls such as uploading a voice note for transcription. */
   post: <T,>(path: string, body: unknown = {}, timeoutMs?: number) => request<T>("POST", path, body, timeoutMs),
   patch: <T,>(path: string, body: unknown) => request<T>("PATCH", path, body),
+  del: <T,>(path: string) => request<T>("DELETE", path),
 };
 
 /** Quick reachability check for onboarding / Settings (never falls back to saved data). */

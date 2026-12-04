@@ -8,7 +8,7 @@ const OUTBOX = "minchu.outbox.v1";
  * per account, so switching accounts on a shared phone never shows one person's data to another.
  * Village information is public and shared.
  */
-const PERSONAL = /^\/api\/(people|checkon|reports|auth)/;
+const PERSONAL = /^\/api\/(people|checkon|reports|auth|me|households|dependants|field-notes|ops)/;
 
 let owner: number | null = null;
 

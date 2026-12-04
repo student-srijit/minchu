@@ -17,8 +17,8 @@ from typing import Any
 
 from sqlalchemy import select, update
 
-from . import ai, ground, messages, tts, webpush
-from .channels import push, twilio
+from . import ai, ground, household, messages, sms_flow, tts, webpush
+from .channels import push, sms, twilio
 from .channels.mqtt import BeaconMqtt
 from .config import normalize_phone, settings
 from .db import Alert, Beacon, Delivery, EventLog, FieldReport, Person, Storm, Village, session_scope
@@ -550,6 +550,10 @@ class Core:
                     routes.append(("voice", "twilio"))  # the optional Twilio trial, approved demo numbers only
                 elif p.is_demo:
                     routes.append(("voice", "virtual"))  # the in-browser phone simulator (development / seeded demo person)
+            elif c == "sms":
+                sp = sms.provider()
+                if sp is not None and p.phone and not p.phone.startswith("SIM-") and sp.can_send_to(p.phone):
+                    routes.append(("sms", sp.name))  # a text with the reply menu (approved demo numbers only, via the Twilio trial)
             elif c == "telegram" and p.telegram_chat_id and self.telegram is not None:
                 routes.append(("telegram", "telegram"))
             elif c == "app":
@@ -753,6 +757,10 @@ class Core:
             await self.hub.publish(f"village:{vid}", {"type": "help", "village_id": vid, "person_id": pid, "delivery_id": did})
         elif status == "confirmed" and not quiet:
             await self.emit("safe", f"✅ {name} confirmed safe via {via} · {v.get('name')}", "ok", vid, {"person_id": pid})
+        if not is_syn and kind == "alert" and status in FINAL:
+            household.mirror_holder_response(alert_id, pid, vid, status, via)  # the per-person history (dependants live next to it)
+            if status == "help":
+                await household.notify_volunteers(self, vid, f"{name} needs help · {v.get('name')}", {"alert_id": alert_id, "person_id": pid})
         if status == "confirmed":
             return messages.TEMPLATES["confirm_safe"].get(lang, messages.TEMPLATES["confirm_safe"]["en"])
         if status == "help":
@@ -838,6 +846,22 @@ class Core:
                 return
             self.update_delivery(did, "ringing", external_id=sid)
             await self.emit("call", f"📞 Demo call to {info['name']} ({v.get('name')}) via the Twilio trial", "info", info["village_id"], persist=False)
+        elif chan == "sms" and prov == "twilio":
+            sp = sms.provider()
+            try:
+                if sp is None or not sp.can_send_to(info["phone"]):
+                    raise twilio.NotApprovedNumber("no SMS provider for this number")
+                with session_scope() as s:
+                    has_deps = bool(household.active_dependants(s, info["person_id"]))
+                sid = await sp.send(info["phone"], sms.alert_text(info["text"], info["lang"], village=v.get("name", ""), has_dependants=has_deps))
+            except Exception as exc:  # noqa: BLE001  (not approved, provider error, no provider): honest failure, volunteer follows up
+                with session_scope() as s:
+                    d = s.get(Delivery, did)
+                    if d:
+                        d.escalated = True
+                self.update_delivery(did, "failed", error=f"SMS not sent: {str(exc)[:120]}")
+                return
+            self.update_delivery(did, "delivered", external_id=sid)  # accepted by the provider; the reply menu is in the text
         elif prov == "telegram" and self.telegram is not None and info["chat"]:
             body = messages.chat_text(info["level"], info["lang"], info["text"], v.get("name_kn") if info["lang"] == "kn" else v.get("name", ""))
             mid = await self.telegram.send_alert(info["chat"], body, info["lang"], did, audio_path, with_buttons=info["kind"] == "alert")
@@ -940,25 +964,11 @@ class Core:
             if st in {"ringing", "queued"}:
                 await self.no_answer(did)
 
-    async def sms_inbound(self, from_number: str, body: str) -> str | None:
-        """An SMS reply '1' / '2' from an approved demo number to the Twilio number."""
+    async def sms_inbound(self, from_number: str, body: str, message_id: str | None = None) -> str | None:
+        """An SMS reply from an approved demo number to the Twilio number: the two-way conversation (minchu/sms_flow.py)."""
         if not twilio.is_approved(from_number):
             return None
-        word = body.strip().lower()
-        digit = "1" if word in {"1", "safe", "ok", "ಸುರಕ್ಷಿತ"} else ("2" if word in {"2", "help", "ಸಹಾಯ"} else "")
-        num = from_number.replace("whatsapp:", "")
-        with session_scope() as s:
-            # the newest Twilio alert sent to this number (the same number may be registered twice: Telegram and the app)
-            d = s.scalar(
-                select(Delivery)
-                .join(Person, Person.id == Delivery.person_id)
-                .where(Person.phone == num, Delivery.kind == "alert", Delivery.provider == "twilio")
-                .order_by(Delivery.id.desc())
-            )
-            did = d.id if d else None
-        if did is None or not digit:
-            return None
-        return await self.respond(did, digit, via="sms")
+        return await sms_flow.handle_inbound(self, from_number, body, message_id)
 
     def inbound_call_status(self, from_number: str) -> tuple[str, str]:
         """A call to the Twilio number. Only an approved demo number hears village status; anyone else hears a
@@ -1018,8 +1028,8 @@ class Core:
             p = s.scalar(select(Person).where(Person.telegram_chat_id == chat_id))
             if p:
                 p.phone = phone if phone.startswith("+") else f"+{phone}"
-                if twilio.is_approved(p.phone) and "voice" not in p.channel_list:
-                    p.channels = ",".join(p.channel_list + ["voice"])  # an approved demo number: the Twilio demo call
+                if twilio.is_approved(p.phone):
+                    p.channels = ",".join(p.channel_list + [c for c in ("voice", "sms") if c not in p.channel_list])  # an approved demo number: the Twilio demo call and text
 
     def telegram_unsubscribe(self, chat_id: str) -> None:
         with session_scope() as s:

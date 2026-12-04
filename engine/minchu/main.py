@@ -90,6 +90,9 @@ def create_app() -> FastAPI:
 
     routes_webpush.bind(core)
     app.include_router(routes_webpush.router)
+    from .routes_household import router as household_router  # households, dependants, individual safety
+
+    app.include_router(household_router)
     app.state.core = core
     return app
 

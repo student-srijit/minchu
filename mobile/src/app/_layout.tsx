@@ -19,6 +19,7 @@ export default function RootLayout() {
           <Stack.Screen name="accounts" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
           <Stack.Screen name="guide" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
           <Stack.Screen name="ask" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
+          <Stack.Screen name="household" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
         </Stack>
         <AlertModal />
       </AppProvider>

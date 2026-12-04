@@ -28,6 +28,7 @@ from sqlalchemy import (
     select,
     text,
 )
+from sqlalchemy import Date, Index
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
@@ -257,6 +258,126 @@ class FieldReport(Base):
             "ts": self.ts.isoformat(),
             "source": self.source,
         }
+
+
+class Household(Base):
+    """One registered Villager account and the people who depend on it. Created when the first dependant is added."""
+
+    __tablename__ = "households"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_person_id: Mapped[int] = mapped_column(ForeignKey("people.id"), unique=True, index=True)
+    village_id: Mapped[int] = mapped_column(ForeignKey("villages.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Dependant(Base):
+    """A person in a household who has no account of their own (a child, an older relative, ...). Not a login, not a
+    fake user: their own id, linked to the account holder. Removing one keeps the row (active=False) so history stays."""
+
+    __tablename__ = "dependants"
+    __table_args__ = (Index("ix_dependants_owner_active", "owner_person_id", "active"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    household_id: Mapped[int] = mapped_column(ForeignKey("households.id"), index=True)
+    owner_person_id: Mapped[int] = mapped_column(ForeignKey("people.id"), index=True)  # the account holder (kept in step with the household)
+    village_id: Mapped[int] = mapped_column(ForeignKey("villages.id"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    name_key: Mapped[str] = mapped_column(String(80), index=True)  # lower-cased, single-spaced: duplicate detection
+    dob: Mapped[Any] = mapped_column(Date, nullable=True)
+    age_years: Mapped[int | None] = mapped_column(Integer, nullable=True)  # when only an age is known
+    age_recorded_on: Mapped[Any] = mapped_column(Date, nullable=True)
+    relationship: Mapped[str] = mapped_column(String(16), default="other")  # child|parent|grandparent|spouse|sibling|relative|other
+    phone_access: Mapped[str] = mapped_column(String(12), default="none")  # none|basic|smartphone
+    notes: Mapped[str] = mapped_column(String(300), default="")  # only what helps an emergency helper
+    active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    removed_at: Mapped[Any] = mapped_column(DateTime, nullable=True)
+    removed_reason: Mapped[str] = mapped_column(String(120), default="")
+
+
+class SafetyRecord(Base):
+    """Append-only: one row per report about one person during one incident (an alert). Nothing is ever overwritten,
+    so a household's claim and a volunteer's check both stay on record. The current status is worked out from these."""
+
+    __tablename__ = "safety_records"
+    __table_args__ = (Index("ix_safety_subject", "alert_id", "subject_type", "subject_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    alert_id: Mapped[int] = mapped_column(ForeignKey("alerts.id"), index=True)
+    village_id: Mapped[int] = mapped_column(ForeignKey("villages.id"), index=True)
+    subject_type: Mapped[str] = mapped_column(String(10))  # person (an account holder) | dependant
+    subject_id: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(6))  # safe | help
+    source: Mapped[str] = mapped_column(String(16))  # app|sms|telegram|webpush|web|ivr|volunteer|operator|...
+    verification: Mapped[str] = mapped_column(String(20))  # self_reported | household_reported | volunteer_verified
+    reported_by_person_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the account holder or volunteer who reported
+    household_owner_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the account holder at that moment (a dependant can move)
+    note: Mapped[str] = mapped_column(String(300), default="")
+    external_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class FieldNote(Base):
+    """A volunteer's note, a record of help given, or an escalation to the Boss."""
+
+    __tablename__ = "field_notes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    village_id: Mapped[int] = mapped_column(ForeignKey("villages.id"), index=True)
+    subject_type: Mapped[str] = mapped_column(String(10))
+    subject_id: Mapped[int] = mapped_column(Integer)
+    alert_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kind: Mapped[str] = mapped_column(String(12))  # note | assistance | escalation
+    text: Mapped[str] = mapped_column(String(500))
+    by_person_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    by_role: Mapped[str] = mapped_column(String(12), default="volunteer")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class AuditLog(Base):
+    """Who changed what: dependants added, edited, removed or moved, and every safety status change. No phone numbers."""
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    actor_type: Mapped[str] = mapped_column(String(12))  # person | volunteer | operator | sms | system
+    actor_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    action: Mapped[str] = mapped_column(String(32), index=True)
+    subject_type: Mapped[str] = mapped_column(String(10), default="")
+    subject_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    village_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    detail: Mapped[str] = mapped_column(String(300), default="")
+
+
+class SmsSession(Base):
+    """Where a two-way SMS conversation is (for example 'which family member needs help?'). Short-lived."""
+
+    __tablename__ = "sms_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    phone: Mapped[str] = mapped_column(String(32), index=True)
+    state: Mapped[str] = mapped_column(String(16))  # family_safe | help_pick
+    alert_id: Mapped[int] = mapped_column(Integer)
+    owner_person_id: Mapped[int] = mapped_column(Integer)
+    mapping: Mapped[str] = mapped_column(Text, default="{}")  # menu number -> dependant id, fixed when the menu was sent
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    closed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class SmsInbox(Base):
+    """Every inbound SMS by provider message id, so a retried webhook is answered but never processed twice."""
+
+    __tablename__ = "sms_inbox"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    message_id: Mapped[str] = mapped_column(String(64), unique=True)
+    phone: Mapped[str] = mapped_column(String(32), index=True)
+    reply: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class Storm(Base):
@@ -571,9 +692,16 @@ def dumps(obj: Any) -> str:
 
 __all__ = [
     "Alert",
+    "AuditLog",
     "Base",
     "Beacon",
     "Delivery",
+    "Dependant",
+    "FieldNote",
+    "Household",
+    "SafetyRecord",
+    "SmsInbox",
+    "SmsSession",
     "EventLog",
     "FieldReport",
     "Person",

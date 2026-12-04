@@ -142,14 +142,14 @@ def test_registration_adds_the_demo_call_only_for_an_approved_phone(trial):
     api._register_log.clear()
     with TestClient(create_app()) as client:
         mine = client.post("/api/people", json={"name": "Me", "village_id": 5, "phone": "9876543210", "channels": ["telegram"]}).json()
-        assert mine["phone"].endswith("210") and set(mine["channels"]) == {"telegram", "voice"}  # (the API masks the number)
+        assert mine["phone"].endswith("210") and set(mine["channels"]) == {"telegram", "voice", "sms"}  # (the API masks the number)
         other = client.post("/api/people", json={"name": "Villager", "village_id": 5, "phone": "9000000001", "channels": ["voice", "app"]}).json()
         assert other["channels"] == ["app"]  # 'voice' asked for, but this number is not approved: dropped
         # a later phone change re-evaluates it, and a client cannot smuggle voice in for a stranger
         tok = {"Authorization": f"Bearer {other['token']}"}
         assert client.patch(f"/api/people/{other['id']}", json={"channels": ["voice"]}, headers=tok).json()["channels"] == ["app"]
         moved = client.patch(f"/api/people/{other['id']}", json={"phone": "9812345678"}, headers=tok).json()
-        assert set(moved["channels"]) == {"app", "voice"}
+        assert set(moved["channels"]) == {"app", "voice", "sms"}
         back = client.patch(f"/api/people/{other['id']}", json={"phone": "9000000002"}, headers=tok).json()
         assert back["channels"] == ["app"]
 

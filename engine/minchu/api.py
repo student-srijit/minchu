@@ -212,7 +212,7 @@ def _channels(requested: list[str], phone: str, current: list[str] | None = None
     if current and "webpush" in current:
         chans.append("webpush")
     if phone and twilio.is_approved(phone):
-        chans.append(DEMO_CHANNEL)
+        chans += [DEMO_CHANNEL, "sms"]  # approved demo number: the Twilio trial call and the two-way text
     return chans
 
 
@@ -1068,7 +1068,7 @@ async def twilio_status(did: int, request: Request) -> PlainTextResponse:
 @router.post("/twilio/sms")
 async def twilio_sms(request: Request) -> Response:
     params = await _twilio_params(request)
-    reply = await core.sms_inbound(params.get("From", ""), params.get("Body", ""))
+    reply = await core.sms_inbound(params.get("From", ""), params.get("Body", ""), params.get("MessageSid") or params.get("SmsMessageSid"))
     if reply:
         from xml.sax.saxutils import escape
 

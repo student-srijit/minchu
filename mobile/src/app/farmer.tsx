@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { useEffect } from "react";
 import { Pressable, Text, View } from "react-native";
 import AccountChip from "@/components/AccountChip";
+import FamilyCard from "@/components/FamilyCard";
 import Icon from "@/components/Icon";
 import LevelCard from "@/components/LevelCard";
 import SafetyClock from "@/components/SafetyClock";
@@ -70,6 +71,8 @@ export default function Farmer() {
           ) : null}
         </Card>
       ) : null}
+
+      <FamilyCard />
 
       <SafetyClock />
 

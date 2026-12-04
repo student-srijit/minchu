@@ -49,3 +49,14 @@
 | The drill pauses for several seconds at the start | A drill that reaches many villages writes one alert per village; on a remote database that takes a few seconds. Say "it is computing the whole region" and carry on |
 | Ask Minchu says "AI is off" | The Groq key is not set or is over its free limit. The answer is the built-in safety guide, which is still correct; mention it is the fallback |
 | Registrations are gone | The engine restarted without `DATABASE_URL`. Register again, and set the database after the demo (see [DB.md](DB.md)) |
+
+---
+
+### Household demo (3 minutes): "every person counted"
+1. **Villager.** On the website `/alerts` register as *Ravi* (or in the app). Open **My household**: add three dependants: two children and a grandmother, with *No phone*. They need no login.
+2. **Alert.** Run a **Drill** for Ravi's village (operator token). Ravi's page shows the alert banner.
+3. **Individually.** Ravi taps **I'm safe**: only Ravi turns safe. Tap **Safe** for one child (it reads *Safe (reported by family)*, not verified) and **Needs help** for the other. The grandmother stays *Not confirmed*.
+4. **Volunteer.** Register a volunteer in the same village. Open **Village households** (website) or the **Families** tab (app): the household lists every individual with how each status is known. Use **Check / note** to mark the child **Verified safe**; the family's earlier report stays on record. **Escalate to the Boss** for the other child.
+5. **Boss.** `/individuals` (operator token): totals of registered villagers, dependants and people covered; self-reported, family-reported, need-help, not-confirmed and verified counts kept apart; drill from district to taluk to village to household; the **audit trail** shows each step.
+6. **SMS (only with the Twilio trial and your verified number).** Register your number, run a drill, and reply `3` then `1 2`, or `4` then a number: the same records appear.
+

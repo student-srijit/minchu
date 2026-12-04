@@ -106,6 +106,12 @@ async def create_call(to: str, *, url: str | None = None, twiml: str | None = No
     return resp["sid"]
 
 
+async def send_sms(to: str, body: str) -> str:
+    """One text message. Like every Twilio call it passes through the allowlist in _post."""
+    resp = await _post("/Messages.json", {"To": to, "From": settings.twilio_from, "Body": body})
+    return resp.get("sid", "")
+
+
 def signature(url: str, params: dict[str, str], token: str) -> str:
     payload = url + "".join(f"{k}{params[k]}" for k in sorted(params))
     digest = hmac.new(token.encode(), payload.encode("utf-8"), hashlib.sha1).digest()
