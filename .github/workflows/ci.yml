@@ -63,7 +63,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci --include=dev
       - run: npm run lint
-      - run: npx tsc --noEmit
+      - name: Generate Next.js route types (LayoutProps etc.), then type-check
+        run: npx next typegen && npx tsc --noEmit
       - name: Static export (what Render serves)
         env:
           STATIC_EXPORT: "1"
